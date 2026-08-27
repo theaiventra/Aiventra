@@ -1,0 +1,40 @@
+import os
+from functools import lru_cache
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+class Settings:
+    anthropic_key: str = os.getenv("ANTHROPIC_API_KEY", "").strip()
+    gemini_key: str = os.getenv("GEMINI_API_KEY", "").strip()
+    env: str = os.getenv("ENV", "development")
+
+    model_chain: list[str] = [
+        m.strip() for m in os.getenv(
+            "MODEL_CHAIN",
+            "anthropic:claude-sonnet-4-5,anthropic:claude-haiku-4-5-20251001,gemini:gemini-2.0-flash",
+        ).split(",") if m.strip()
+    ]
+    evaluator_chain: list[str] = [
+        m.strip() for m in os.getenv(
+            "EVALUATOR_CHAIN",
+            "anthropic:claude-haiku-4-5-20251001,gemini:gemini-2.0-flash",
+        ).split(",") if m.strip()
+    ]
+    allowed_origins: list[str] = [
+        o.strip() for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000").split(",") if o.strip()
+    ]
+
+    MAX_TURNS: int = 20
+    MAX_FOLLOWUPS: int = 2
+    MAX_ANSWER_CHARS: int = 4000
+    MAX_TRANSCRIPT_TURNS: int = 30
+
+    def has_any_key(self) -> bool:
+        return bool(self.anthropic_key or self.gemini_key)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

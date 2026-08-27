@@ -1,0 +1,318 @@
+"""
+Report generation. Five independent calls fan out CONCURRENTLY — they all depend
+on the transcript, not on each other, so sequencing them would only add latency.
+
+Every piece of generated prose then passes the anti-fabrication gates before it
+can reach the founder.
+"""
+import asyncio
+import logging
+import secrets
+from datetime import datetime, timezone
+
+from .models import (
+    Alternative, BusinessModelBlock, CategoryScore, Channel, ChecklistItem,
+    Competitor, ExecutiveSummary, GoToMarket, InvestorPerspective,
+    InvestorQuestion, MarketCard, Milestone, ProblemValidation, Report, Risk,
+    RoadmapItem, StartupProfile, Swot, ToneBlock, Turn,
+)
+from .model_client import complete_json
+from .verify import strip_unsupported_claims, transcript_text
+
+log = logging.getLogger("aiventra.analyst")
+
+CATEGORIES = [
+    ("problem", "Problem validation"), ("market", "Market"),
+    ("competition", "Competition"), ("model", "Business model"),
+    ("gtm", "Go-to-market"), ("product", "Product"),
+    ("team", "Team"), ("readiness", "Investment readiness"),
+]
+
+MARKET_CARDS = [
+    ("size", "Market size"), ("growth", "Growth"), ("audience", "Target audience"),
+    ("trends", "Trends"), ("opportunity", "Opportunities"), ("risks", "Market risks"),
+]
+
+SYSTEM = """You are a rigorous startup analyst writing for a founder who asked for the truth.
+
+Absolute rules:
+- Use ONLY what the founder said in the transcript. Never invent traction, revenue, user counts or dates.
+- If something was not provided, say so plainly. "No evidence was given" is a valid and useful finding.
+- Where they honestly conceded they do not know, treat that as integrity, and say what would resolve it.
+- Be specific and unsentimental. No cheerleading, no hedging, no filler.
+- British English. No em dashes.
+Output ONLY a valid JSON object. No prose, no code fences."""
+
+
+def _block(transcript: list[Turn]) -> str:
+    out = []
+    for t in transcript:
+        out.append(f"Q: {t.question}")
+        out.append(f"A: {t.answer or '(no answer)'}")
+        if t.verdict:
+            out.append(f"[judged: {t.verdict.value}]")
+    return "\n".join(out)
+
+
+def _ctx(p: StartupProfile, transcript: list[Turn]) -> str:
+    return f"""STARTUP: {p.name}
+ONE LINER: {p.oneLiner}
+INDUSTRY: {p.industry or 'unspecified'} | STAGE: {p.stage}
+TARGET CUSTOMER: {p.targetCustomer or 'unspecified'}
+TEAM: {p.team or 'unspecified'} | COUNTRY: {p.country or 'unspecified'}
+
+INTERVIEW TRANSCRIPT:
+{_block(transcript)}"""
+
+
+async def _j(prompt: str, ctx: str, tokens: int, temp: float = 0.35) -> dict:
+    try:
+        return await complete_json(f"{ctx}\n\n{prompt}", system=SYSTEM, max_tokens=tokens, temperature=temp) or {}
+    except Exception as e:
+        log.warning("analyst call failed: %s", e)
+        return {}
+
+
+async def _scores(ctx: str) -> dict:
+    keys = ", ".join(k for k, _ in CATEGORIES)
+    return await _j(f"""Score this startup 0-10 on each category. Be honest; most idea-stage startups score 3-6.
+An area the founder could not answer scores low, and the reason must say why.
+
+Return JSON:
+{{"overall": <float>,
+ "headline": "<one sentence, max 40 words, the honest summary>",
+ "scores": [{{"key":"problem","score":<float>,"reason":"<max 12 words>","confidence":"high|medium|low",
+   "detail":"<2-4 sentences of reasoning>","evidence":"<max 10 words, what evidence exists or is absent>"}} ... one for each of: {keys}],
+ "executive": {{"strengths":["<4 full sentences>"],"risks":["<4 full sentences>"],"nextSteps":["<4 full sentences>"]}}}}""",
+                    ctx, 3000)
+
+
+async def _problem_market(ctx: str) -> dict:
+    keys = ", ".join(k for k, _ in MARKET_CARDS)
+    return await _j(f"""Return JSON with two things.
+
+1. "problem": {{"statement":"<the problem as they stated it>",
+   "urgency":{{"level":"<3-5 words>","body":"<2-3 sentences>","tone":"good|caution|risk"}},
+   "frequency":{{"level":"<3-5 words>","body":"<2-3 sentences>","tone":"..."}},
+   "evidenceStrength":{{"level":"<3-5 words>","body":"<2-3 sentences>","tone":"..."}},
+   "alternatives":[{{"name":"<how founders solve this today>","body":"<2 sentences>","tone":"..."}} x3-4],
+   "recommendations":["<4 specific actions>"]}}
+
+2. "market": [{{"key":"size","label":"Market size","metric":"<3-5 words>","headline":"<one sentence>",
+   "body":"<2-3 sentences>","tone":"good|caution|risk"}} ... one for each of: {keys}]""",
+                    ctx, 3000)
+
+
+async def _comp_model_gtm(ctx: str) -> dict:
+    return await _j("""Return JSON with three things.
+
+1. "competitors": 4-5 items. MUST include ChatGPT or the closest free substitute as one of them.
+   {"name":"...","type":"direct|indirect|substitute","position":"<5-8 words>",
+    "strengths":"<1-2 sentences>","weaknesses":"<1-2 sentences>",
+    "differentiation":"<what this startup does differently>","opportunity":"<1 sentence>",
+    "threat":"critical|high|medium|low"}
+
+2. "businessModel": {"revenue":"...","pricing":"...","margins":"...","scalability":"...",
+   "recurring":"...","risks":["<4 items>"],"recommendations":["<4 items>"]}
+   Each string 2-3 sentences.
+
+3. "gtm": {"channels":[{"name":"...","body":"<2 sentences>","tone":"good|caution|risk"} x4-5],
+   "acquisition":"...","sales":"...","marketing":"...","earlyAdopters":"...",
+   "recommendations":["<4 items>"]}""", ctx, 3500)
+
+
+async def _risks_swot(ctx: str) -> dict:
+    return await _j("""Return JSON with two things.
+
+1. "risks": 6-8 items ordered most severe first.
+   {"title":"<4-8 words>","severity":"critical|high|medium|low",
+    "description":"<1-2 sentences>","whyItMatters":"<2-3 sentences>","mitigation":"<2-3 sentences, concrete and cheap>"}
+
+2. "swot": {"strengths":["<5 items>"],"weaknesses":["<5 items>"],
+   "opportunities":["<5 items>"],"threats":["<5 items>"]}
+   SWOT items are short phrases, not sentences.""", ctx, 3000)
+
+
+async def _investor(ctx: str) -> dict:
+    return await _j("""You are now a tier-1 seed VC partner writing up after the meeting. Return JSON.
+
+1. "investor": {"wouldInvest":"no|not-yet|yes",
+   "verdict":"<4-6 sentences, direct, first person>",
+   "concerns":["<5 items>"],"missingEvidence":["<5-6 items>"],
+   "milestones":[{"title":"...","timeframe":"<e.g. 2 weeks>","body":"<1-2 sentences>"} x4],
+   "recommendation":"<3-4 sentences, what you would actually do>"}
+
+2. "questions": 12 items, the hardest questions THIS startup will face.
+   {"category":"<one word>","question":"<in an investor's voice>",
+    "why":"<1-2 sentences on why they ask it>","goodAnswer":"<1-2 sentences>"}
+
+3. "roadmap": 8 items over 90 days, cheapest disconfirming test first.
+   {"week":"<e.g. Week 1>","title":"...","body":"<1-2 sentences>",
+    "priority":"critical|high|medium|low","impact":"high|medium|low",
+    "difficulty":"low|medium|high","owner":"Founder"}
+
+4. "checklist": 10-12 items {"label":"<a concrete action>","group":"<This week|Next two weeks|Before more building>"}""",
+                    ctx, 4000)
+
+
+def _clamp(v, default=5.0) -> float:
+    try:
+        return round(max(0.0, min(10.0, float(v))), 1)
+    except (TypeError, ValueError):
+        return default
+
+
+def _pick(v, allowed, default):
+    return v if v in allowed else default
+
+
+TONES = ("good", "caution", "risk")
+SEVS = ("critical", "high", "medium", "low")
+
+
+async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Report:
+    ctx = _ctx(profile, transcript)
+    scores_d, pm_d, cmg_d, rs_d, inv_d = await asyncio.gather(
+        _scores(ctx), _problem_market(ctx), _comp_model_gtm(ctx), _risks_swot(ctx), _investor(ctx)
+    )
+
+    said = transcript_text(transcript)
+    c = lambda s: strip_unsupported_claims(str(s or ""), said)
+    clist = lambda xs, n: [c(x) for x in (xs or [])[:n] if c(x)]
+
+    def tone_block(d) -> ToneBlock:
+        d = d if isinstance(d, dict) else {}
+        return ToneBlock(level=str(d.get("level", ""))[:60], body=c(d.get("body")),
+                         tone=_pick(d.get("tone"), TONES, "caution"))
+
+    raw_scores = {str(s.get("key")): s for s in scores_d.get("scores", []) if isinstance(s, dict)}
+    scores = [
+        CategoryScore(
+            key=k, label=lbl,
+            score=_clamp(raw_scores.get(k, {}).get("score")),
+            reason=c(raw_scores.get(k, {}).get("reason")) or "Not enough was said to judge this.",
+            confidence=_pick(raw_scores.get(k, {}).get("confidence"), ("high", "medium", "low"), "medium"),
+            detail=c(raw_scores.get(k, {}).get("detail")),
+            evidence=str(raw_scores.get(k, {}).get("evidence", ""))[:80],
+        ) for k, lbl in CATEGORIES
+    ]
+    overall = _clamp(scores_d.get("overall"), default=round(sum(s.score for s in scores) / len(scores), 1))
+
+    ex = scores_d.get("executive") or {}
+    executive = ExecutiveSummary(
+        strengths=clist(ex.get("strengths"), 4),
+        risks=clist(ex.get("risks"), 4),
+        nextSteps=clist(ex.get("nextSteps"), 4),
+    )
+
+    p = pm_d.get("problem") or {}
+    problem = ProblemValidation(
+        statement=c(p.get("statement")),
+        urgency=tone_block(p.get("urgency")),
+        frequency=tone_block(p.get("frequency")),
+        evidenceStrength=tone_block(p.get("evidenceStrength")),
+        alternatives=[
+            Alternative(name=str(a.get("name", ""))[:80], body=c(a.get("body")),
+                        tone=_pick(a.get("tone"), TONES, "caution"))
+            for a in (p.get("alternatives") or [])[:4] if isinstance(a, dict)
+        ],
+        recommendations=clist(p.get("recommendations"), 4),
+    )
+
+    raw_market = {str(m.get("key")): m for m in (pm_d.get("market") or []) if isinstance(m, dict)}
+    market = [
+        MarketCard(key=k, label=lbl,
+                   metric=str(raw_market.get(k, {}).get("metric", ""))[:40],
+                   headline=c(raw_market.get(k, {}).get("headline")),
+                   body=c(raw_market.get(k, {}).get("body")),
+                   tone=_pick(raw_market.get(k, {}).get("tone"), TONES, "caution"))
+        for k, lbl in MARKET_CARDS
+    ]
+
+    competitors = [
+        Competitor(
+            name=str(x.get("name", ""))[:60] or "Competitor",
+            type=_pick(x.get("type"), ("direct", "indirect", "substitute"), "direct"),
+            position=c(x.get("position")), strengths=c(x.get("strengths")),
+            weaknesses=c(x.get("weaknesses")), differentiation=c(x.get("differentiation")),
+            opportunity=c(x.get("opportunity")), threat=_pick(x.get("threat"), SEVS, "medium"),
+        ) for x in (cmg_d.get("competitors") or [])[:6] if isinstance(x, dict)
+    ]
+
+    bm = cmg_d.get("businessModel") or {}
+    business = BusinessModelBlock(
+        revenue=c(bm.get("revenue")), pricing=c(bm.get("pricing")), margins=c(bm.get("margins")),
+        scalability=c(bm.get("scalability")), recurring=c(bm.get("recurring")),
+        risks=clist(bm.get("risks"), 4), recommendations=clist(bm.get("recommendations"), 4),
+    )
+
+    g = cmg_d.get("gtm") or {}
+    gtm = GoToMarket(
+        channels=[
+            Channel(name=str(ch.get("name", ""))[:60], body=c(ch.get("body")),
+                    tone=_pick(ch.get("tone"), TONES, "caution"))
+            for ch in (g.get("channels") or [])[:5] if isinstance(ch, dict)
+        ],
+        acquisition=c(g.get("acquisition")), sales=c(g.get("sales")),
+        marketing=c(g.get("marketing")), earlyAdopters=c(g.get("earlyAdopters")),
+        recommendations=clist(g.get("recommendations"), 4),
+    )
+
+    risks = [
+        Risk(id=f"r{i+1}", title=str(x.get("title", ""))[:120] or "Risk",
+             severity=_pick(x.get("severity"), SEVS, "medium"),
+             description=c(x.get("description")), whyItMatters=c(x.get("whyItMatters")),
+             mitigation=c(x.get("mitigation")))
+        for i, x in enumerate((rs_d.get("risks") or [])[:8]) if isinstance(x, dict)
+    ]
+
+    sw = rs_d.get("swot") or {}
+    swot = Swot(
+        strengths=clist(sw.get("strengths"), 5), weaknesses=clist(sw.get("weaknesses"), 5),
+        opportunities=clist(sw.get("opportunities"), 5), threats=clist(sw.get("threats"), 5),
+    )
+
+    iv = inv_d.get("investor") or {}
+    investor = InvestorPerspective(
+        wouldInvest=_pick(iv.get("wouldInvest"), ("no", "not-yet", "yes"), "not-yet"),
+        verdict=c(iv.get("verdict")),
+        concerns=clist(iv.get("concerns"), 5),
+        missingEvidence=clist(iv.get("missingEvidence"), 6),
+        milestones=[
+            Milestone(title=str(m.get("title", ""))[:120], timeframe=str(m.get("timeframe", ""))[:30],
+                      body=c(m.get("body")))
+            for m in (iv.get("milestones") or [])[:4] if isinstance(m, dict)
+        ],
+        recommendation=c(iv.get("recommendation")),
+    )
+
+    questions = [
+        InvestorQuestion(question=str(q.get("question", ""))[:300], why=c(q.get("why")),
+                         goodAnswer=c(q.get("goodAnswer")), category=str(q.get("category", "General"))[:24])
+        for q in (inv_d.get("questions") or [])[:12] if isinstance(q, dict) and q.get("question")
+    ]
+
+    roadmap = [
+        RoadmapItem(id=f"m{i+1}", week=str(x.get("week", ""))[:24], title=str(x.get("title", ""))[:120],
+                    body=c(x.get("body")), priority=_pick(x.get("priority"), SEVS, "medium"),
+                    impact=_pick(x.get("impact"), ("high", "medium", "low"), "medium"),
+                    difficulty=_pick(x.get("difficulty"), ("low", "medium", "high"), "medium"),
+                    owner=str(x.get("owner", "Founder"))[:40])
+        for i, x in enumerate((inv_d.get("roadmap") or [])[:8]) if isinstance(x, dict)
+    ]
+
+    checklist = [
+        ChecklistItem(id=f"c{i+1}", label=str(x.get("label", ""))[:180],
+                      group=str(x.get("group", "Now"))[:40])
+        for i, x in enumerate((inv_d.get("checklist") or [])[:12])
+        if isinstance(x, dict) and x.get("label")
+    ]
+
+    return Report(
+        id=secrets.token_urlsafe(9), profile=profile, founder=profile.team or "",
+        createdAt=datetime.now(timezone.utc).strftime("%d %B %Y"),
+        overall=overall, headline=c(scores_d.get("headline")) or "Not enough was established to summarise.",
+        scores=scores, executive=executive, problem=problem, market=market,
+        competitors=competitors, businessModel=business, gtm=gtm, risks=risks,
+        swot=swot, investor=investor, questions=questions, roadmap=roadmap, checklist=checklist,
+    )

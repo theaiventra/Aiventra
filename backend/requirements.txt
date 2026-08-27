@@ -1,0 +1,13 @@
+# Minimum versions rather than exact pins, so pip resolves to a release with
+# prebuilt wheels for your Python. Exact pins broke on Python 3.13+, where
+# pydantic-core had no wheel and pip fell back to compiling Rust from source.
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.12
+python-dotenv>=1.0
+httpx>=0.27
+pytest>=8.3
+
+# PDF export only. Needs the GTK runtime on Windows; the import is lazy, so the
+# server runs fine without it and only /api/report/pdf fails.
+weasyprint>=62

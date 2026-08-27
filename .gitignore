@@ -1,0 +1,54 @@
+# ---- Business / strategy docs: NEVER in the repo ----
+# ResumeForge lesson: `git add .` pushed the club-outreach target list and
+# internal plans to a repo that was public for its first 49 commits.
+business/
+Aiventra_Build_Plan.pdf
+*_Build_Plan.pdf
+*_Master_Context.pdf
+*.outreach.*
+*target-list*
+*investor-list*
+
+# ---- Secrets ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+service-account*.json
+
+# ---- Databases ----
+*.db
+*.sqlite
+*.sqlite3
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# ---- Node ----
+node_modules/
+dist/
+build/
+.next/
+*.tsbuildinfo
+
+# ---- OneDrive / Windows sync artefacts ----
+# Half-synced truncation and lock files. See README "Do not develop in OneDrive".
+*.tmp
+~$*
+desktop.ini
+Thumbs.db
+*.lnk
+
+# ---- Editor / OS ----
+.vscode/
+.idea/
+.DS_Store

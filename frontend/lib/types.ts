@@ -1,0 +1,91 @@
+export type Stage = "idea" | "mvp" | "revenue";
+
+export type Verdict = "answered" | "vague" | "dodged" | "conceded";
+
+export type ProbeArea =
+  | "problem_evidence"
+  | "customer_specificity"
+  | "why_now"
+  | "free_substitute"
+  | "traction"
+  | "business_model"
+  | "moat"
+  | "founder_fit";
+
+export interface StartupProfile {
+  name: string;
+  oneLiner: string;
+  industry: string;
+  stage: Stage;
+  targetCustomer: string;
+  team: string;
+  country: string;
+}
+
+export interface AreaState {
+  area: ProbeArea;
+  label: string;
+  verdict: Verdict | null;
+  probeCount: number;
+}
+
+export interface Turn {
+  area?: ProbeArea;
+  question: string;
+  answer?: string;
+  verdict?: Verdict;
+}
+
+export interface Message {
+  id: string;
+  role: "ai" | "founder";
+  text: string;
+  area?: ProbeArea;
+  isFollowUp?: boolean;
+  verdict?: Verdict;
+  missing?: string;
+}
+
+export interface CategoryScore {
+  key: string;
+  label: string;
+  score: number;
+  rationale: string;
+}
+
+export interface AnalysisSection {
+  key: string;
+  label: string;
+  summary: string;
+  findings: { label: string; body: string; tone: "good" | "caution" | "risk" }[];
+}
+
+export interface Recommendation {
+  priority: number;
+  title: string;
+  body: string;
+  effort: "hours" | "days" | "weeks";
+}
+
+export interface Report {
+  id: string;
+  profile: StartupProfile;
+  createdAt: string;
+  overall: number;
+  scores: CategoryScore[];
+  executiveSummary: string;
+  strengths: string[];
+  weaknesses: string[];
+  criticalRisks: { title: string; body: string }[];
+  sections: AnalysisSection[];
+  recommendations: Recommendation[];
+  investorQuestions: string[];
+}
+
+export interface HistoryEntry {
+  id: string;
+  name: string;
+  date: string;
+  overall: number;
+  stage: Stage;
+}

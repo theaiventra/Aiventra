@@ -1,0 +1,186 @@
+/**
+ * The only module that talks to the network.
+ *
+ * request() reads text() before JSON.parse, so a 500 from the backend surfaces
+ * as a readable error instead of an opaque parse crash in the browser.
+ */
+import type {
+  AreaState, Message, HistoryEntry, StartupProfile, Turn,
+} from "./types";
+import type { FullReport as Report } from "./report-types";
+import { HISTORY, ANALYSIS_STAGES } from "./mock-data";
+
+const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export async function request<T>(path: string, body: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, `Cannot reach the API at ${BASE}. Is the backend running?`);
+  }
+  const text = await res.text();
+  if (!res.ok) {
+    let detail = text.slice(0, 400);
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed?.detail) detail = String(parsed.detail);
+    } catch {
+      /* keep the raw text */
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return JSON.parse(text) as T;
+}
+
+export type PitchPhase = "opening" | "grilling" | "closing" | "done";
+
+export interface PitchTurn {
+  reply: Message;
+  phase: PitchPhase;
+  asked: number;
+  done: boolean;
+  targetArea: string;
+}
+
+export interface PitchMoment { quote: string; issue: string }
+
+export interface PitchDebrief {
+  survived: boolean;
+  score: number;
+  verdict: string;
+  handledWell: string[];
+  struggledWith: string[];
+  moments: PitchMoment[];
+  nextTime: string[];
+}
+
+export interface StartResult { reply: Message; checklist: AreaState[] }
+export interface TurnResult { reply: Message; checklist: AreaState[]; done: boolean; turnNumber: number }
+
+export const api = {
+  startInterview(profile: StartupProfile, archetype = "seed_vc") {
+    return request<StartResult>("/api/interview/start", { profile, archetype });
+  },
+
+  submitAnswer(args: {
+    profile: StartupProfile;
+    archetype?: string;
+    checklist: AreaState[];
+    transcript: Turn[];
+    answer: string;
+  }) {
+    return request<TurnResult>("/api/interview/turn", {
+      archetype: "seed_vc",
+      ...args,
+    });
+  },
+
+  buildReport(profile: StartupProfile, transcript: Turn[], checklist: AreaState[]) {
+    return request<Report>("/api/report", { profile, transcript, checklist });
+  },
+
+  reportPdf(report: Report) {
+    return fetch(`${BASE}/api/report/pdf`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(report),
+    });
+  },
+
+  investorChallenge(profile: StartupProfile, report: Report, history: Message[]) {
+    return request<{ reply: Message }>("/api/investor", { profile, report, history });
+  },
+
+  pitchTurn(args: {
+    profile: StartupProfile; report: Report; history: Message[];
+    phase: PitchPhase; asked: number;
+  }) {
+    return request<PitchTurn>("/api/pitch/turn", args);
+  },
+
+  pitchDebrief(profile: StartupProfile, report: Report, history: Message[]) {
+    return request<PitchDebrief>("/api/pitch/debrief", { profile, report, history });
+  },
+
+  async getAnalysisStages() {
+    return ANALYSIS_STAGES;
+  },
+
+  /** Local-only until Stage 1 adds accounts. Reads what this browser has saved. */
+  async getHistory(): Promise<HistoryEntry[]> {
+    if (typeof window === "undefined") return HISTORY;
+    try {
+      const raw = window.localStorage.getItem("aiventra:history");
+      const saved: HistoryEntry[] = raw ? JSON.parse(raw) : [];
+      return saved.length ? saved : HISTORY;
+    } catch {
+      return HISTORY;
+    }
+  },
+};
+
+/** Session handoff between screens. Stage 1 replaces this with the database. */
+const KEY = "aiventra:session";
+
+export interface SessionState {
+  profile: StartupProfile;
+  transcript: Turn[];
+  checklist: AreaState[];
+  report?: Report;
+}
+
+export function saveSession(s: Partial<SessionState>) {
+  if (typeof window === "undefined") return;
+  const cur = loadSession();
+  window.localStorage.setItem(KEY, JSON.stringify({ ...cur, ...s }));
+}
+
+export function loadSession(): Partial<SessionState> {
+  if (typeof window === "undefined") return {};
+  try {
+    return JSON.parse(window.localStorage.getItem(KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+export function recordHistory(report: Report) {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem("aiventra:history");
+    const list: HistoryEntry[] = raw ? JSON.parse(raw) : [];
+    list.unshift({
+      id: report.id,
+      name: report.profile.name,
+      date: report.createdAt,
+      overall: report.overall,
+      stage: report.profile.stage,
+    });
+    window.localStorage.setItem("aiventra:history", JSON.stringify(list.slice(0, 20)));
+    window.localStorage.setItem(`aiventra:report:${report.id}`, JSON.stringify(report));
+  } catch {
+    /* storage full or disabled — history is a convenience, not a requirement */
+  }
+}
+
+export function loadReport(id: string): Report | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(`aiventra:report:${id}`);
+    return raw ? (JSON.parse(raw) as Report) : null;
+  } catch {
+    return null;
+  }
+}
