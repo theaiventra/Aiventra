@@ -30,7 +30,10 @@ export class MicAnalyser {
   private stream: MediaStream | null = null;
   private analyser: AnalyserNode | null = null;
   private raf = 0;
-  private buf: Float32Array = new Float32Array(0);
+  // No type annotation on purpose: TypeScript infers Float32Array<ArrayBuffer>.
+  // Annotating it as Float32Array widens the buffer to ArrayBufferLike, which
+  // getFloatTimeDomainData will not accept.
+  private buf = new Float32Array(0);
 
   private noiseFloor = 0.006;
   private calibrating = true;
