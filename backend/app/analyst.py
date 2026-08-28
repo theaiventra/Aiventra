@@ -316,3 +316,77 @@ async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Repor
         competitors=competitors, businessModel=business, gtm=gtm, risks=risks,
         swot=swot, investor=investor, questions=questions, roadmap=roadmap, checklist=checklist,
     )
+
+
+# ---------------- quick overview ----------------
+
+QUICK_CATEGORIES = [
+    ("problem", "Problem"), ("customer", "Customer"), ("competition", "Competition"),
+    ("model", "Business model"), ("readiness", "Readiness"),
+]
+
+QUICK_SYSTEM = """You are a seed investor writing a short, honest read on a business after a
+brief conversation. Six questions, so be appropriately humble about what you can conclude.
+
+Rules:
+- Use ONLY what the founder said. Never invent traction, revenue or dates.
+- Say plainly where there was not enough information. That is a finding, not a failure.
+- Be specific and unsentimental. No cheerleading.
+- British English. No em dashes.
+Output ONLY a valid JSON object. No prose, no code fences."""
+
+
+async def build_quick_report(profile: StartupProfile, transcript: list[Turn]):
+    """One call, not five. A quick read should not cost more than a full one."""
+    from .models import QuickReport, QuickScore
+
+    keys = ", ".join(k for k, _ in QUICK_CATEGORIES)
+    prompt = f"""{_ctx(profile, transcript)}
+
+This was a SHORT interview (about six questions). Write a concise overview.
+
+Return JSON:
+{{"overall": <float 0-10>,
+  "verdict": "<max 10 words, e.g. 'Promising idea, no evidence yet'>",
+  "summary": "<3-4 sentences: what this business actually is, and the single thing that most determines whether it works>",
+  "scores": [{{"key":"problem","score":<float>,"note":"<max 12 words>"}} ... one for each of: {keys}],
+  "strengths": ["<3 short items>"],
+  "weaknesses": ["<3 short items>"],
+  "biggestRisk": "<max 8 words>",
+  "riskWhy": "<2 sentences>",
+  "nextStep": "<the single most valuable thing to do next, 1-2 sentences, concrete and cheap>"}}"""
+
+    try:
+        data = await complete_json(prompt, system=QUICK_SYSTEM, max_tokens=1600, temperature=0.3) or {}
+    except Exception as e:
+        log.warning("quick report call failed: %s", e)
+        data = {}
+
+    said = transcript_text(transcript)
+    c = lambda x: strip_unsupported_claims(str(x or ""), said)
+    clean_list = lambda xs, n: [c(x) for x in (xs or [])[:n] if c(x)]
+
+    raw = {str(s.get("key")): s for s in (data.get("scores") or []) if isinstance(s, dict)}
+    scores = [
+        QuickScore(
+            key=k, label=lbl,
+            score=_clamp(raw.get(k, {}).get("score")),
+            note=c(raw.get(k, {}).get("note")) or "Not enough was said to judge this.",
+        ) for k, lbl in QUICK_CATEGORIES
+    ]
+    overall = _clamp(data.get("overall"), default=round(sum(s.score for s in scores) / len(scores), 1))
+
+    return QuickReport(
+        id=secrets.token_urlsafe(9),
+        profile=profile,
+        createdAt=datetime.now(timezone.utc).strftime("%d %B %Y"),
+        overall=overall,
+        verdict=str(data.get("verdict", ""))[:80] or "Not enough established to judge.",
+        summary=c(data.get("summary")) or "Not enough was established in the conversation to summarise.",
+        scores=scores,
+        strengths=clean_list(data.get("strengths"), 3),
+        weaknesses=clean_list(data.get("weaknesses"), 3),
+        biggestRisk=str(data.get("biggestRisk", ""))[:80],
+        riskWhy=c(data.get("riskWhy")),
+        nextStep=c(data.get("nextStep")),
+    )

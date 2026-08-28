@@ -53,6 +53,18 @@ def stub_models(monkeypatch):
     monkeypatch.setattr(evaluator, "complete_json", fake_eval_json)
 
     async def fake_analyst_json(prompt, **k):
+        if "SHORT interview" in prompt:
+            return {
+                "overall": 4.4,
+                "verdict": "Plausible idea, no evidence",
+                # deliberately fabricates 90000 — the gate must strip it
+                "summary": "An AI consultant for founders. Projected 90000 users next year.",
+                "scores": [{"key": k_, "score": 4.0, "note": "thin"} for k_ in
+                           ["problem", "customer", "competition", "model", "readiness"]],
+                "strengths": ["Ships fast"], "weaknesses": ["No evidence"],
+                "biggestRisk": "Free substitute", "riskWhy": "ChatGPT does this.",
+                "nextStep": "Run the comparison this week.",
+            }
         if "Score this startup" in prompt:
             return {
                 "overall": 4.9,
@@ -322,4 +334,43 @@ def test_debrief_scores_and_strips_fabricated_quotes():
 
 def test_debrief_rejects_empty_meeting():
     r = client.post("/api/pitch/debrief", json={"profile": PROFILE, "report": _report(), "history": []})
+    assert r.status_code == 422
+
+
+# ---------------- quick mode ----------------
+
+def test_quick_start_returns_six_areas():
+    r = client.post("/api/interview/start", json={"profile": PROFILE, "depth": "quick"})
+    assert r.status_code == 200
+    assert len(r.json()["checklist"]) == 6
+
+
+def test_full_start_still_returns_eight():
+    r = client.post("/api/interview/start", json={"profile": PROFILE, "depth": "full"})
+    assert len(r.json()["checklist"]) == 8
+
+
+def test_quick_report_has_the_compact_shape():
+    transcript = [{"area": "problem_evidence", "question": "Q1",
+                   "answer": "I spoke to 15 founders.", "verdict": "answered"}]
+    r = client.post("/api/report/quick", json={"profile": PROFILE, "transcript": transcript})
+    assert r.status_code == 200
+    q = r.json()
+    assert q["kind"] == "quick"
+    assert len(q["scores"]) == 5
+    assert 0 <= q["overall"] <= 10
+    assert q["nextStep"]
+    # the compact report must not carry the heavy sections
+    assert "sections" not in q and "roadmap" not in q and "questions" not in q
+
+
+def test_quick_report_strips_fabricated_numbers_too():
+    transcript = [{"area": "problem_evidence", "question": "Q1",
+                   "answer": "We have not launched.", "verdict": "conceded"}]
+    r = client.post("/api/report/quick", json={"profile": PROFILE, "transcript": transcript})
+    assert "90000" not in json.dumps(r.json())
+
+
+def test_quick_report_rejects_empty_transcript():
+    r = client.post("/api/report/quick", json={"profile": PROFILE, "transcript": []})
     assert r.status_code == 422

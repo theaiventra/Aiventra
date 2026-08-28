@@ -143,3 +143,31 @@ export interface FullReport {
   roadmap: RoadmapItem[];
   checklist: ChecklistItem[];
 }
+
+
+/* ---------- quick overview report ---------- */
+
+export type Depth = "quick" | "full";
+
+export interface QuickScore {
+  key: string;
+  label: string;
+  score: number;
+  note: string;
+}
+
+export interface QuickReport {
+  id: string;
+  profile: StartupProfile;
+  createdAt: string;
+  kind: "quick";
+  overall: number;
+  verdict: string;
+  summary: string;
+  scores: QuickScore[];
+  strengths: string[];
+  weaknesses: string[];
+  biggestRisk: string;
+  riskWhy: string;
+  nextStep: string;
+}

@@ -46,6 +46,19 @@ class Verdict(str, Enum):
 
 Archetype = Literal["seed_vc", "incubator_panel", "angel"]
 
+# "quick" is a 6-question overview; "full" is the complete 8-area interview.
+Depth = Literal["quick", "full"]
+
+# The six areas that decide most about an early-stage business. Chosen for
+# decisiveness, not coverage: why-now and founder-fit are interesting but rarely
+# change the verdict on their own.
+QUICK_AREAS: list["ProbeArea"] = []   # populated below, after ProbeArea exists
+
+DEPTH_CONFIG: dict[str, dict] = {
+    "quick": {"max_followups": 1, "max_turns": 9, "label": "Quick overview"},
+    "full": {"max_followups": 2, "max_turns": 20, "label": "Full analysis"},
+}
+
 ARCHETYPES: dict[str, dict] = {
     "seed_vc": {
         "voice": "A blunt seed-stage VC. Short sentences. Wants numbers, not adjectives. Interrupts hedging.",
@@ -75,6 +88,16 @@ ARCHETYPES: dict[str, dict] = {
         ],
     },
 }
+
+
+QUICK_AREAS = [
+    ProbeArea.PROBLEM_EVIDENCE,
+    ProbeArea.CUSTOMER_SPECIFICITY,
+    ProbeArea.FREE_SUBSTITUTE,
+    ProbeArea.TRACTION,
+    ProbeArea.BUSINESS_MODEL,
+    ProbeArea.MOAT,
+]
 
 
 class StartupProfile(BaseModel):
@@ -123,6 +146,7 @@ class EvaluatorOutput(BaseModel):
 class StartRequest(BaseModel):
     profile: StartupProfile
     archetype: Archetype = "seed_vc"
+    depth: Depth = "full"
 
 
 class StartResponse(BaseModel):
@@ -133,6 +157,7 @@ class StartResponse(BaseModel):
 class TurnRequest(BaseModel):
     profile: StartupProfile
     archetype: Archetype = "seed_vc"
+    depth: Depth = "full"
     checklist: list[AreaState]
     transcript: list[Turn] = []
     answer: str = Field(min_length=1)
@@ -313,6 +338,29 @@ class ReportRequest(BaseModel):
     profile: StartupProfile
     transcript: list[Turn]
     checklist: list[AreaState] = []
+
+
+class QuickScore(BaseModel):
+    key: str
+    label: str
+    score: float
+    note: str = ""
+
+
+class QuickReport(BaseModel):
+    id: str
+    profile: StartupProfile
+    createdAt: str
+    kind: Literal["quick"] = "quick"
+    overall: float
+    verdict: str = ""
+    summary: str = ""
+    scores: list[QuickScore] = []
+    strengths: list[str] = []
+    weaknesses: list[str] = []
+    biggestRisk: str = ""
+    riskWhy: str = ""
+    nextStep: str = ""
 
 
 class InvestorRequest(BaseModel):

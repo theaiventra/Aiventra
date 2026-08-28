@@ -88,4 +88,5 @@ export interface HistoryEntry {
   date: string;
   overall: number;
   stage: Stage;
+  kind?: "quick" | "full";
 }

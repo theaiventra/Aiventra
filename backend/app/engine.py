@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Literal, Optional
 
 from .models import (
-    ARCHETYPES, AREA_LABELS, AreaState, ProbeArea, Verdict,
+    ARCHETYPES, AREA_LABELS, DEPTH_CONFIG, QUICK_AREAS, AreaState, ProbeArea, Verdict,
 )
 
 Action = Literal["follow_up", "ask_new", "end"]
@@ -21,8 +21,21 @@ class Move:
     area: Optional[ProbeArea] = None
 
 
-def fresh_checklist() -> list[AreaState]:
-    return [AreaState(area=a, label=AREA_LABELS[a]) for a in ProbeArea]
+def areas_for(depth: str) -> list[ProbeArea]:
+    return list(QUICK_AREAS) if depth == "quick" else list(ProbeArea)
+
+
+def max_followups_for(depth: str, archetype: str) -> int:
+    """Depth caps follow-ups; an archetype may be gentler still, never harsher."""
+    return min(DEPTH_CONFIG[depth]["max_followups"], ARCHETYPES[archetype]["max_followups"])
+
+
+def max_turns_for(depth: str) -> int:
+    return DEPTH_CONFIG[depth]["max_turns"]
+
+
+def fresh_checklist(depth: str = "full") -> list[AreaState]:
+    return [AreaState(area=a, label=AREA_LABELS[a]) for a in areas_for(depth)]
 
 
 def _by_area(checklist: list[AreaState]) -> dict[ProbeArea, AreaState]:
@@ -73,10 +86,13 @@ def decide_next(
     turn_number: int,
     max_turns: int,
     current_area: Optional[ProbeArea] = None,
+    depth: str = "full",
 ) -> Move:
     cfg = ARCHETYPES[archetype]
-    max_followups: int = cfg["max_followups"]
-    priority: list[ProbeArea] = cfg["priority"]
+    max_followups: int = max_followups_for(depth, archetype)
+    allowed = set(a.area for a in checklist)
+    # keep archetype priority order, but only over the areas this depth covers
+    priority: list[ProbeArea] = [a for a in cfg["priority"] if a in allowed]
     lookup = _by_area(checklist)
 
     if turn_number >= max_turns:

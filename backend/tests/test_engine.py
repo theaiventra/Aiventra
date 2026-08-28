@@ -2,8 +2,8 @@
 import pytest
 
 from app.engine import (
-    Move, decide_next, fresh_checklist, is_resolved, record_answer,
-    weakest_areas, progress,
+    Move, decide_next, fresh_checklist, is_resolved, max_followups_for,
+    record_answer, weakest_areas, progress,
 )
 from app.models import ProbeArea, Verdict
 
@@ -130,3 +130,58 @@ def test_progress_counts_resolved_only():
     assert progress(cl) == (1, 8)
     cl = record_answer(cl, ProbeArea.TRACTION, Verdict.VAGUE)
     assert progress(cl) == (1, 8)  # vague once is not resolved
+
+
+# ---------------- depth modes ----------------
+
+def test_quick_mode_covers_six_areas_full_covers_eight():
+    assert len(fresh_checklist("quick")) == 6
+    assert len(fresh_checklist("full")) == 8
+    assert len(fresh_checklist()) == 8  # default is full
+
+
+def test_quick_mode_allows_only_one_follow_up():
+    from app.engine import max_followups_for
+    assert max_followups_for("quick", "seed_vc") == 1
+    assert max_followups_for("full", "seed_vc") == 2
+    # an archetype that is already gentler stays gentler
+    assert max_followups_for("full", "angel") == 1
+
+
+def test_quick_mode_never_asks_an_area_outside_its_set():
+    from app.models import QUICK_AREAS
+    cl = fresh_checklist("quick")
+    allowed = set(QUICK_AREAS)
+    current = decide_next(cl, "seed_vc", 0, 9, depth="quick").area
+    assert current in allowed
+    for turn in range(1, 12):
+        cl = record_answer(cl, current, Verdict.VAGUE)
+        move = decide_next(cl, "seed_vc", turn, 9, current_area=current, depth="quick")
+        if move.action == "end":
+            break
+        assert move.area in allowed, f"quick mode asked about {move.area}"
+        current = move.area
+
+
+def test_quick_interview_ends_within_nine_turns():
+    cl = fresh_checklist("quick")
+    current = decide_next(cl, "seed_vc", 0, 9, depth="quick").area
+    turns = 1
+    for turn in range(1, 20):
+        cl = record_answer(cl, current, Verdict.ANSWERED)
+        move = decide_next(cl, "seed_vc", turn, 9, current_area=current, depth="quick")
+        if move.action == "end":
+            break
+        current = move.area
+        turns += 1
+    assert turns <= 9, f"quick mode ran {turns} turns"
+
+
+def test_quick_mode_prioritises_the_decisive_areas():
+    """Free-substitute and traction must be in scope; why-now and founder-fit are dropped."""
+    from app.models import QUICK_AREAS
+    assert ProbeArea.FREE_SUBSTITUTE in QUICK_AREAS
+    assert ProbeArea.TRACTION in QUICK_AREAS
+    assert ProbeArea.PROBLEM_EVIDENCE in QUICK_AREAS
+    assert ProbeArea.WHY_NOW not in QUICK_AREAS
+    assert ProbeArea.FOUNDER_FIT not in QUICK_AREAS

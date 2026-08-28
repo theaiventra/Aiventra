@@ -7,7 +7,7 @@
 import type {
   AreaState, Message, HistoryEntry, StartupProfile, Turn,
 } from "./types";
-import type { FullReport as Report } from "./report-types";
+import type { Depth, FullReport as Report, QuickReport } from "./report-types";
 import { HISTORY, ANALYSIS_STAGES } from "./mock-data";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -70,25 +70,31 @@ export interface StartResult { reply: Message; checklist: AreaState[] }
 export interface TurnResult { reply: Message; checklist: AreaState[]; done: boolean; turnNumber: number }
 
 export const api = {
-  startInterview(profile: StartupProfile, archetype = "seed_vc") {
-    return request<StartResult>("/api/interview/start", { profile, archetype });
+  startInterview(profile: StartupProfile, depth: Depth = "full", archetype = "seed_vc") {
+    return request<StartResult>("/api/interview/start", { profile, archetype, depth });
   },
 
   submitAnswer(args: {
     profile: StartupProfile;
     archetype?: string;
+    depth?: Depth;
     checklist: AreaState[];
     transcript: Turn[];
     answer: string;
   }) {
     return request<TurnResult>("/api/interview/turn", {
       archetype: "seed_vc",
+      depth: "full",
       ...args,
     });
   },
 
   buildReport(profile: StartupProfile, transcript: Turn[], checklist: AreaState[]) {
     return request<Report>("/api/report", { profile, transcript, checklist });
+  },
+
+  buildQuickReport(profile: StartupProfile, transcript: Turn[]) {
+    return request<QuickReport>("/api/report/quick", { profile, transcript });
   },
 
   reportPdf(report: Report) {
@@ -136,9 +142,11 @@ const KEY = "aiventra:session";
 
 export interface SessionState {
   profile: StartupProfile;
+  depth: Depth;
   transcript: Turn[];
   checklist: AreaState[];
   report?: Report;
+  quick?: QuickReport;
 }
 
 export function saveSession(s: Partial<SessionState>) {
@@ -156,7 +164,7 @@ export function loadSession(): Partial<SessionState> {
   }
 }
 
-export function recordHistory(report: Report) {
+export function recordHistory(report: Report | QuickReport, kind: Depth = "full") {
   if (typeof window === "undefined") return;
   try {
     const raw = window.localStorage.getItem("aiventra:history");
@@ -167,6 +175,7 @@ export function recordHistory(report: Report) {
       date: report.createdAt,
       overall: report.overall,
       stage: report.profile.stage,
+      kind,
     });
     window.localStorage.setItem("aiventra:history", JSON.stringify(list.slice(0, 20)));
     window.localStorage.setItem(`aiventra:report:${report.id}`, JSON.stringify(report));

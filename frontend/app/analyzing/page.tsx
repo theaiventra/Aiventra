@@ -2,20 +2,39 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button, ErrorState, Eyebrow, Logo, ProcessingState } from "@/components/ui";
-import { ANALYSIS_STAGES } from "@/lib/mock-data";
 import { ApiError, api, loadSession, recordHistory, saveSession } from "@/lib/api";
+import type { Depth } from "@/lib/report-types";
+
+const FULL_STAGES = [
+  { key: "summary", label: "Summarising the interview", ms: 900 },
+  { key: "problem", label: "Validating the problem", ms: 1100 },
+  { key: "market", label: "Sizing the market", ms: 1000 },
+  { key: "competition", label: "Mapping competition", ms: 1200 },
+  { key: "model", label: "Testing the business model", ms: 900 },
+  { key: "risk", label: "Identifying critical risks", ms: 1100 },
+  { key: "score", label: "Scoring investment readiness", ms: 800 },
+];
+
+const QUICK_STAGES = [
+  { key: "summary", label: "Reading back what you said", ms: 800 },
+  { key: "judge", label: "Weighing the business", ms: 1000 },
+  { key: "score", label: "Scoring the overview", ms: 800 },
+];
 
 export default function Analyzing() {
   const router = useRouter();
+  const [depth, setDepth] = useState<Depth>("full");
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const started = useRef(false);
 
+  const stages = depth === "quick" ? QUICK_STAGES : FULL_STAGES;
+
   useEffect(() => {
-    if (step >= ANALYSIS_STAGES.length - 1) return;
-    const t = setTimeout(() => setStep((s) => s + 1), ANALYSIS_STAGES[step].ms);
+    if (step >= stages.length - 1) return;
+    const t = setTimeout(() => setStep((s) => s + 1), stages[step].ms);
     return () => clearTimeout(t);
-  }, [step]);
+  }, [step, stages]);
 
   useEffect(() => {
     if (started.current) return;
@@ -25,14 +44,32 @@ export default function Analyzing() {
       setError("No interview found. Start from the beginning.");
       return;
     }
-    api.buildReport(s.profile, s.transcript, s.checklist ?? [])
-      .then((report) => {
-        saveSession({ report });
-        recordHistory(report);
-        setStep(ANALYSIS_STAGES.length);
-        setTimeout(() => router.push(`/report/${report.id}`), 400);
-      })
-      .catch((e) => setError(e instanceof ApiError ? e.message : String(e)));
+    const d: Depth = s.depth ?? "full";
+    setDepth(d);
+
+    const done = (id: string, path: string) => {
+      setStep(99);
+      setTimeout(() => router.push(`${path}/${id}`), 400);
+    };
+
+    if (d === "quick") {
+      api.buildQuickReport(s.profile, s.transcript)
+        .then((quick) => {
+          saveSession({ quick });
+          recordHistory(quick, "quick");
+          try { localStorage.setItem(`aiventra:quick:${quick.id}`, JSON.stringify(quick)); } catch {}
+          done(quick.id, "/overview");
+        })
+        .catch((e) => setError(e instanceof ApiError ? e.message : String(e)));
+    } else {
+      api.buildReport(s.profile, s.transcript, s.checklist ?? [])
+        .then((report) => {
+          saveSession({ report });
+          recordHistory(report, "full");
+          done(report.id, "/report");
+        })
+        .catch((e) => setError(e instanceof ApiError ? e.message : String(e)));
+    }
   }, [router]);
 
   return (
@@ -40,32 +77,30 @@ export default function Analyzing() {
       <header className="px-6 py-6"><Logo size={24} /></header>
       <div className="mx-auto flex w-full max-w-[460px] flex-1 flex-col justify-center px-6 pb-32">
         {error ? (
-          <ErrorState
-            title="Could not generate the report"
-            body={error}
-            onRetry={() => window.location.reload()}
-          />
+          <>
+            <ErrorState title="Could not generate the report" body={error} onRetry={() => window.location.reload()} />
+            <div className="mt-4">
+              <Button variant="secondary" onClick={() => router.push("/onboarding")}>Start over</Button>
+            </div>
+          </>
         ) : (
           <>
-            <Eyebrow>Step 2 of 2</Eyebrow>
+            <Eyebrow>{depth === "quick" ? "Quick overview" : "Full analysis"}</Eyebrow>
             <h1 className="mt-4 text-h1 font-medium text-stone-900 dark:text-stone-50">
               Analysing your startup
             </h1>
             <p className="mt-3 text-base text-stone-600 dark:text-stone-400">
-              Each section is generated separately, then checked against what you actually said.
+              {depth === "quick"
+                ? "A short read, checked against what you actually said."
+                : "Each section is generated separately, then checked against what you actually said."}
             </p>
             <div className="mt-9">
-              <ProcessingState stages={ANALYSIS_STAGES} current={step} />
+              <ProcessingState stages={stages} current={step} />
             </div>
             <p className="mt-9 text-sm text-stone-500 dark:text-stone-500">
-              This usually takes 20 to 40 seconds.
+              {depth === "quick" ? "Usually about 10 seconds." : "This usually takes 20 to 40 seconds."}
             </p>
           </>
-        )}
-        {error && (
-          <div className="mt-4">
-            <Button variant="secondary" onClick={() => router.push("/onboarding")}>Start over</Button>
-          </div>
         )}
       </div>
     </div>

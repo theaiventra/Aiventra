@@ -73,10 +73,12 @@ export default function Dashboard() {
           <ul className="divide-y divide-stone-200 dark:divide-stone-800">
             {history.map((h) => (
               <li key={h.id}>
-                <Link href={`/report/${h.id}`} className="group flex items-center justify-between gap-4 py-4">
+                <Link href={`${h.kind === "quick" ? "/overview" : "/report"}/${h.id}`} className="group flex items-center justify-between gap-4 py-4">
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-stone-900 dark:text-stone-100">{h.name}</p>
-                    <p className="mt-0.5 text-xs text-stone-500">{h.date} · {STAGE[h.stage]}</p>
+                    <p className="mt-0.5 text-xs text-stone-500">
+                      {h.date} · {STAGE[h.stage]} · {h.kind === "quick" ? "Quick overview" : "Full analysis"}
+                    </p>
                   </div>
                   <div className="flex items-center gap-5">
                     <span className={cn("num text-lg font-medium", TONE[toneForScore(h.overall)].text)}>

@@ -8,6 +8,7 @@ import { Button, ErrorState, Logo, Progress, Skeleton, Textarea, cn } from "@/co
 import { ApiError, api, loadSession, saveSession } from "@/lib/api";
 import { useVoice } from "@/lib/useVoice";
 import type { AreaState, Message, StartupProfile, Turn, Verdict } from "@/lib/types";
+import type { Depth } from "@/lib/report-types";
 
 const VERDICT: Record<Verdict, { label: string; cls: string }> = {
   answered: { label: "Answered", cls: "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-400" },
@@ -26,6 +27,7 @@ const DOT: Record<Verdict, string> = {
 export default function Interview() {
   const router = useRouter();
   const [profile, setProfile] = useState<StartupProfile | null>(null);
+  const [depth, setDepth] = useState<Depth>("full");
   const [messages, setMessages] = useState<Message[]>([]);
   const [checklist, setChecklist] = useState<AreaState[]>([]);
   const [transcript, setTranscript] = useState<Turn[]>([]);
@@ -45,7 +47,9 @@ export default function Interview() {
     const s = loadSession();
     if (!s.profile) { router.push("/onboarding"); return; }
     setProfile(s.profile);
-    api.startInterview(s.profile)
+    const d: Depth = s.depth ?? "full";
+    setDepth(d);
+    api.startInterview(s.profile, d)
       .then(({ reply, checklist }) => {
         setMessages([reply]);
         setChecklist(checklist);
@@ -82,14 +86,14 @@ export default function Interview() {
     setMessages((m) => [...m, { id: `f${transcript.length}`, role: "founder", text }]);
     setThinking(true);
     try {
-      const res = await api.submitAnswer({ profile, checklist, transcript, answer: text });
+      const res = await api.submitAnswer({ profile, depth, checklist, transcript, answer: text });
       const closed: Turn[] = transcript.map((t, i) =>
         i === transcript.length - 1 ? { ...t, answer: text, verdict: res.reply.verdict } : t
       );
       const next = res.done ? closed : [...closed, { area: res.reply.area, question: res.reply.text }];
       setTranscript(next); setChecklist(res.checklist);
       setMessages((m) => [...m, res.reply]);
-      saveSession({ profile, transcript: next, checklist: res.checklist });
+      saveSession({ profile, depth, transcript: next, checklist: res.checklist });
       if (res.done) { setDone(true); voice.stopAll(); }
       else if (voice.enabled) voice.ask(res.reply.text);
     } catch (e) {

@@ -10,7 +10,7 @@ from . import analyst, engine, evaluator, investor, pdf, pitch, questioner
 from .config import get_settings
 from .model_client import AllModelsFailed, NoAPIKey
 from .models import (
-    AREA_LABELS, ARCHETYPES, InvestorRequest, Message, PitchDebrief,
+    AREA_LABELS, ARCHETYPES, InvestorRequest, Message, PitchDebrief, QuickReport,
     PitchDebriefRequest, PitchTurnRequest, PitchTurnResponse, Report,
     ReportRequest, StartRequest, StartResponse, Turn, TurnRequest, TurnResponse,
 )
@@ -85,8 +85,10 @@ async def health():
 
 @app.post("/api/interview/start", response_model=StartResponse)
 async def start(req: StartRequest):
-    checklist = engine.fresh_checklist()
-    move = engine.decide_next(checklist, req.archetype, 0, settings.MAX_TURNS)
+    checklist = engine.fresh_checklist(req.depth)
+    move = engine.decide_next(
+        checklist, req.archetype, 0, engine.max_turns_for(req.depth), depth=req.depth
+    )
     if move.action == "end" or move.area is None:
         raise HTTPException(500, "No opening area could be selected.")
     question = await questioner.ask(req.profile, req.archetype, move.area, False, [])
@@ -118,7 +120,10 @@ async def turn(req: TurnRequest):
         req.checklist, area, result.verdict, missing=result.missing, quote=result.quote
     )
     turn_number = len(req.transcript)
-    move = engine.decide_next(checklist, req.archetype, turn_number, settings.MAX_TURNS, current_area=area)
+    move = engine.decide_next(
+        checklist, req.archetype, turn_number, engine.max_turns_for(req.depth),
+        current_area=area, depth=req.depth,
+    )
 
     if move.action == "end" or move.area is None:
         return TurnResponse(
@@ -153,6 +158,13 @@ async def report(req: ReportRequest):
     if not req.transcript:
         raise HTTPException(422, "Cannot build a report from an empty transcript.")
     return await analyst.build_report(req.profile, req.transcript)
+
+
+@app.post("/api/report/quick", response_model=QuickReport)
+async def report_quick(req: ReportRequest):
+    if not req.transcript:
+        raise HTTPException(422, "Cannot build a report from an empty transcript.")
+    return await analyst.build_quick_report(req.profile, req.transcript)
 
 
 @app.post("/api/investor")
