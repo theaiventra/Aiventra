@@ -26,6 +26,8 @@ export interface ListenCallbacks {
   onFinal: (text: string) => void;
   onError: (err: string) => void;
   onEnd: () => void;
+  /** Fires when the browser confirms the mic is live. Used by the watchdog. */
+  onStart?: () => void;
 }
 
 export interface VoiceEngine {
@@ -88,6 +90,8 @@ function pickVoice(): SpeechSynthesisVoice | null {
 /* ---------------- engine ---------------- */
 
 let pump: ReturnType<typeof setInterval> | null = null;
+/** Incremented on every speak/stop so stale callbacks can be ignored. */
+let speakToken = 0;
 
 const webSpeech: VoiceEngine = {
   name: "web-speech",
@@ -111,9 +115,13 @@ const webSpeech: VoiceEngine = {
     if (typeof window === "undefined") return;
     const synth = window.speechSynthesis;
     synth.cancel();
+    speakToken += 1;
+    const myToken = speakToken;
 
     // cancel() is async in Chrome; a beat here stops the next utterance vanishing
     window.setTimeout(() => {
+      // a stopSpeaking() during the delay must cancel this queued utterance
+      if (myToken !== speakToken) return;
       const u = new SpeechSynthesisUtterance(text);
       const v = pickVoice();
       if (v) { u.voice = v; u.lang = v.lang; }
@@ -126,17 +134,28 @@ const webSpeech: VoiceEngine = {
         if (ended) return;
         ended = true;
         if (pump) { clearInterval(pump); pump = null; }
-        opts?.onEnd?.();
+        if (guard) { clearTimeout(guard); guard = null; }
+        if (myToken === speakToken) opts?.onEnd?.();
       };
+
+      // Chrome sometimes never fires onend at all. Without this the whole loop
+      // stalls with the mic shut — the "zoning out" failure. Estimate how long
+      // the speech should take and force the callback if it overruns.
+      const words = text.trim().split(/\s+/).length;
+      const estimatedMs = (words / 165) * 60000 + 1200;   // ~165 wpm at rate 1.04
+      let guard: ReturnType<typeof setTimeout> | null = setTimeout(finish, estimatedMs + 4000);
 
       u.onstart = () => {
         opts?.onStart?.();
-        // Chrome halts synthesis after ~15s; pumping pause/resume keeps it alive
-        if (pump) clearInterval(pump);
-        pump = setInterval(() => {
-          if (!synth.speaking) { if (pump) { clearInterval(pump); pump = null; } return; }
-          synth.pause(); synth.resume();
-        }, 9000);
+        // Chrome halts synthesis after ~15s. Only pump for utterances long
+        // enough to need it — pumping short ones can itself suppress onend.
+        if (estimatedMs > 12000) {
+          if (pump) clearInterval(pump);
+          pump = setInterval(() => {
+            if (!synth.speaking) { if (pump) { clearInterval(pump); pump = null; } return; }
+            synth.pause(); synth.resume();
+          }, 9000);
+        }
       };
       u.onend = finish;
       u.onerror = finish;   // cancelled utterances fire error, not end
@@ -147,11 +166,12 @@ const webSpeech: VoiceEngine = {
 
   stopSpeaking() {
     if (typeof window === "undefined") return;
+    speakToken += 1;               // invalidates any queued or in-flight utterance
     if (pump) { clearInterval(pump); pump = null; }
     window.speechSynthesis.cancel();
   },
 
-  listen({ onPartial, onFinal, onError, onEnd }) {
+  listen({ onPartial, onFinal, onError, onEnd, onStart }) {
     const Ctor = getSRCtor();
     if (!Ctor) {
       onError("Speech recognition is not available in this browser.");
@@ -161,6 +181,7 @@ const webSpeech: VoiceEngine = {
     let rec: SRLike | null = null;
     let finalText = "";
     let closed = false;
+    let restartAttempts = 0;
     let restartTimer: ReturnType<typeof setTimeout> | null = null;
 
     const build = () => {
@@ -169,6 +190,8 @@ const webSpeech: VoiceEngine = {
       r.interimResults = true;
       r.lang = "en-IN";
       r.maxAlternatives = 1;
+
+      r.onstart = () => { onStart?.(); };
 
       r.onresult = (e) => {
         let interim = "";
@@ -195,13 +218,26 @@ const webSpeech: VoiceEngine = {
         );
       };
 
-      // Chrome ends recognition on its own. If we are still listening, restart it.
+      // Chrome ends recognition on its own. If we are still listening, restart.
+      // A failed restart used to be swallowed here, which killed the mic with no
+      // way back. Now it retries with backoff and reports if it truly cannot.
       r.onend = () => {
         if (closed) { onEnd(); return; }
         restartTimer = setTimeout(() => {
           if (closed) return;
-          try { rec = build(); rec.start(); } catch { /* already starting */ }
-        }, 180);
+          try {
+            rec = build();
+            rec.start();
+            restartAttempts = 0;
+          } catch {
+            restartAttempts += 1;
+            if (restartAttempts > 5) {
+              onError("Microphone stopped responding. Reload the page.");
+              return;
+            }
+            r.onend?.();   // try again with a longer delay
+          }
+        }, 180 * Math.max(1, restartAttempts));
       };
 
       return r;

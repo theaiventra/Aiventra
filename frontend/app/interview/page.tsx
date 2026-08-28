@@ -1,5 +1,5 @@
 "use client";
-import { CornerDownLeft, Mic, X } from "lucide-react";
+import { CornerDownLeft, Keyboard, Mic, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -33,6 +33,7 @@ export default function Interview() {
   const [thinking, setThinking] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showText, setShowText] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const started = useRef(false);
   const sendRef = useRef<(t: string) => void>(() => {});
@@ -109,19 +110,15 @@ export default function Interview() {
         <div className="mx-auto flex h-14 max-w-[760px] items-center justify-between px-6">
           <Logo size={22} />
           <div className="flex items-center gap-3">
-            <button
-              onClick={voice.supported ? () => void voice.toggle() : undefined}
-              disabled={!voice.supported}
-              title={voice.supported ? "Voice mode" : "Voice needs Chrome or Edge"}
-              className={cn(
-                "inline-flex h-7 items-center gap-1.5 rounded px-2 text-xs font-medium transition-colors",
-                voice.enabled
-                  ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
-                  : "text-stone-500 hover:bg-stone-100 hover:text-stone-900 disabled:opacity-40 dark:hover:bg-stone-900 dark:hover:text-stone-100"
-              )}
-            >
-              <Mic size={12} /> Voice
-            </button>
+            {voice.enabled && (
+              <button
+                onClick={() => void voice.toggle()}
+                title="Switch to typing"
+                className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-xs font-medium text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-stone-900 dark:hover:text-stone-100"
+              >
+                <Keyboard size={12} /> Type instead
+              </button>
+            )}
             <ThemeToggle />
             <button onClick={() => router.push("/dashboard")} aria-label="Leave interview"
               className="grid h-7 w-7 place-items-center rounded text-stone-400 hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-stone-900 dark:hover:text-stone-100">
@@ -216,6 +213,33 @@ export default function Interview() {
               </p>
               <Button size="lg" onClick={() => router.push("/analyzing")}>Generate report</Button>
             </div>
+          ) : !voice.enabled && voice.supported && !showText ? (
+            /* Voice is the default path here. Typing is the fallback. */
+            <div className="py-1">
+              <button
+                onClick={() => void voice.toggle()}
+                disabled={messages.length === 0}
+                className="group flex w-full items-center gap-4 rounded-lg border border-stone-300 bg-white px-5 py-4 text-left transition-colors hover:border-stone-900 disabled:opacity-40 dark:border-stone-700 dark:bg-stone-950 dark:hover:border-stone-300"
+              >
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-stone-900 text-white transition-transform group-hover:scale-105 dark:bg-stone-100 dark:text-stone-900">
+                  <Mic size={20} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-base font-medium text-stone-900 dark:text-stone-50">
+                    Answer out loud
+                  </span>
+                  <span className="mt-0.5 block text-sm text-stone-500 dark:text-stone-400">
+                    The interviewer reads each question and listens for your answer. Closer to a real meeting, and faster than typing.
+                  </span>
+                </span>
+              </button>
+              <button
+                onClick={() => setShowText(true)}
+                className="mt-3 inline-flex items-center gap-1.5 text-sm text-stone-500 underline underline-offset-4 hover:text-stone-900 dark:hover:text-stone-200"
+              >
+                <Keyboard size={13} /> I&rsquo;d rather type
+              </button>
+            </div>
           ) : (
             <>
               <Textarea
@@ -225,10 +249,19 @@ export default function Interview() {
                 disabled={thinking || messages.length === 0}
                 aria-label="Your answer"
               />
-              <div className="flex items-center justify-between">
-                <span className="hidden items-center gap-1 text-xs text-stone-400 sm:flex">
-                  <CornerDownLeft size={11} /> Cmd + Enter to send
-                </span>
+              <div className="flex items-center justify-between gap-3">
+                {!voice.enabled && voice.supported ? (
+                  <button
+                    onClick={() => void voice.toggle()}
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-stone-700 underline underline-offset-4 hover:text-stone-900 dark:text-stone-300 dark:hover:text-stone-100"
+                  >
+                    <Mic size={13} /> Switch to voice
+                  </button>
+                ) : (
+                  <span className="hidden items-center gap-1 text-xs text-stone-400 sm:flex">
+                    <CornerDownLeft size={11} /> Cmd + Enter to send
+                  </span>
+                )}
                 <Button onClick={() => send()} disabled={!draft.trim() || thinking} loading={thinking} className="ml-auto">
                   Send
                 </Button>

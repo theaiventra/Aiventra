@@ -21,13 +21,18 @@ log = logging.getLogger("aiventra")
 settings = get_settings()
 app = FastAPI(title="Aiventra API", version="0.1.0")
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.allowed_origins,
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type"],
-)
+_cors: dict = {
+    "allow_origins": settings.allowed_origins,
+    "allow_credentials": False,
+    "allow_methods": ["GET", "POST", "OPTIONS"],
+    "allow_headers": ["Content-Type"],
+}
+if settings.allowed_origin_regex:
+    _cors["allow_origin_regex"] = settings.allowed_origin_regex
+
+app.add_middleware(CORSMiddleware, **_cors)
+
+log.info("CORS origins=%s regex=%r", settings.allowed_origins, settings.allowed_origin_regex)
 
 _HITS: dict[str, deque] = defaultdict(deque)
 _LIMIT, _WINDOW = 60, 60.0
@@ -70,6 +75,11 @@ async def health():
     return {
         "status": "ok",
         "keys": {"anthropic": bool(settings.anthropic_key), "gemini": bool(settings.gemini_key)},
+        # surfaced so a CORS problem can be diagnosed from the browser rather than the logs
+        "cors": {
+            "origins": settings.allowed_origins,
+            "regex": settings.allowed_origin_regex or None,
+        },
     }
 
 

@@ -8,6 +8,8 @@ export type VoicePhase = "off" | "speaking" | "listening" | "countdown" | "error
 const COUNTDOWN_MS = 2500;
 const TICK_MS = 100;
 const END_OF_SPEECH_MS = 1200;
+const WATCHDOG_MS = 700;
+const STALL_MS = 2500;
 
 /**
  * Interview voice loop: speak question -> listen -> silence -> short countdown
@@ -34,10 +36,18 @@ export function useVoice(onSend: (text: string) => void) {
   const enabledRef = useRef(false);
   const phaseRef = useRef<VoicePhase>("off");
   const onSendRef = useRef(onSend);
+  const watchdog = useRef<ReturnType<typeof setInterval> | null>(null);
+  const phaseSince = useRef(0);
+  const micLive = useRef(false);
+  const listenRef = useRef<() => void>(() => {});
 
   useEffect(() => { onSendRef.current = onSend; }, [onSend]);
   useEffect(() => { enabledRef.current = enabled; }, [enabled]);
-  const go = (p: VoicePhase) => { phaseRef.current = p; setPhase(p); };
+  const go = (p: VoicePhase) => {
+    phaseRef.current = p;
+    phaseSince.current = performance.now();
+    setPhase(p);
+  };
 
   useEffect(() => {
     const e = engine.current;
@@ -101,11 +111,13 @@ export function useVoice(onSend: (text: string) => void) {
     go("listening");
     mic.current?.markVoiceNow();
 
+    micLive.current = false;
     handle.current = engine.current.listen({
+      onStart: () => { micLive.current = true; },
       onPartial: (t) => { latest.current = t; setTranscript(t); },
       onFinal: (t) => { if (t) latest.current = t; },
       onError: (e) => { setError(e); go("error"); },
-      onEnd: () => {},
+      onEnd: () => { micLive.current = false; },
     });
 
     clearTimers();
@@ -136,10 +148,23 @@ export function useVoice(onSend: (text: string) => void) {
     listen();
   }, [listen]);
 
+  const startWatchdog = useCallback(() => {
+    if (watchdog.current) clearInterval(watchdog.current);
+    watchdog.current = setInterval(() => {
+      if (!enabledRef.current) return;
+      const p = phaseRef.current;
+      const held = performance.now() - phaseSince.current;
+      // "off" while voice is enabled means the loop dropped a turn — recover.
+      if (p === "off" && held > STALL_MS) { listenRef.current(); return; }
+      if (p === "listening" && !micLive.current && held > STALL_MS) listenRef.current();
+    }, WATCHDOG_MS);
+  }, []);
+
   const toggle = useCallback(async () => {
     if (enabledRef.current) {
       enabledRef.current = false;
       setEnabled(false);
+      if (watchdog.current) { clearInterval(watchdog.current); watchdog.current = null; }
       stopAll();
       go("off");
       setTranscript("");
@@ -159,7 +184,8 @@ export function useVoice(onSend: (text: string) => void) {
     }
     enabledRef.current = true;
     setEnabled(true);
-  }, [stopAll]);
+    startWatchdog();
+  }, [stopAll, startWatchdog]);
 
   const stopListeningNow = useCallback(() => {
     const t = latest.current.trim();
@@ -167,7 +193,13 @@ export function useVoice(onSend: (text: string) => void) {
     else { stopListening(false); go("off"); }
   }, [startCountdown, stopListening]);
 
-  useEffect(() => stopAll, [stopAll]);
+  useEffect(() => { listenRef.current = listen; }, [listen]);
+  useEffect(() => {
+    return () => {
+      if (watchdog.current) clearInterval(watchdog.current);
+      stopAll();
+    };
+  }, [stopAll]);
 
   return {
     enabled, supported, phase, transcript, level, error,

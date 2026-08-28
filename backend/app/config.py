@@ -23,8 +23,12 @@ class Settings:
         ).split(",") if m.strip()
     ]
     allowed_origins: list[str] = [
-        o.strip() for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000").split(",") if o.strip()
+        o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000").split(",") if o.strip()
     ]
+    # Vercel issues a production domain plus a unique domain per preview
+    # deployment. A static list only ever matches one of them, so allow a
+    # pattern too. Empty by default — opt in via env.
+    allowed_origin_regex: str = os.getenv("ALLOWED_ORIGIN_REGEX", "").strip()
 
     MAX_TURNS: int = 20
     MAX_FOLLOWUPS: int = 2

@@ -1,5 +1,5 @@
 "use client";
-import { ArrowRight, Clock, MessageSquareQuote } from "lucide-react";
+import { ArrowRight, Clock, Mic, MessageSquareQuote } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -56,6 +56,7 @@ export default function Onboarding() {
         <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-stone-500 dark:text-stone-500">
           <span className="inline-flex items-center gap-1.5"><Clock size={14} /> About 15 minutes</span>
           <span className="inline-flex items-center gap-1.5"><MessageSquareQuote size={14} /> It will push back</span>
+          <span className="inline-flex items-center gap-1.5"><Mic size={14} /> Spoken or typed</span>
         </div>
 
         <Divider className="my-8" />
