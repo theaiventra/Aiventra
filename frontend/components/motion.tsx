@@ -1,0 +1,139 @@
+"use client";
+import {
+  animate, motion, useInView, useReducedMotion, type Variants,
+} from "framer-motion";
+import * as React from "react";
+import { enter, revealUp, spring, stagger, staggerItem, viewport } from "@/lib/motion";
+
+/* ---------------- reveal on scroll ---------------- */
+
+export function Reveal({
+  children, delay = 0, y = 14, className, as = "div",
+}: {
+  children: React.ReactNode; delay?: number; y?: number; className?: string;
+  as?: "div" | "section" | "li" | "header";
+}) {
+  const reduce = useReducedMotion();
+  const Comp = motion[as] as typeof motion.div;
+  if (reduce) return <div className={className}>{children}</div>;
+  return (
+    <Comp
+      className={className}
+      initial={{ opacity: 0, y }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={viewport}
+      transition={{ ...enter, delay }}
+    >
+      {children}
+    </Comp>
+  );
+}
+
+/** Parent that sequences its children. Pair with <StaggerItem>. */
+export function Stagger({
+  children, className, gap = 0.055, initial = 0.03, as = "div",
+}: {
+  children: React.ReactNode; className?: string; gap?: number; initial?: number;
+  as?: "div" | "ul" | "ol" | "section";
+}) {
+  const reduce = useReducedMotion();
+  const Comp = motion[as] as typeof motion.div;
+  if (reduce) return <div className={className}>{children}</div>;
+  return (
+    <Comp className={className} initial="hidden" whileInView="show" viewport={viewport}
+      variants={stagger(gap, initial)}>
+      {children}
+    </Comp>
+  );
+}
+
+export function StaggerItem({
+  children, className, as = "div",
+}: { children: React.ReactNode; className?: string; as?: "div" | "li" }) {
+  const reduce = useReducedMotion();
+  const Comp = motion[as] as typeof motion.div;
+  if (reduce) return <div className={className}>{children}</div>;
+  return <Comp className={className} variants={staggerItem}>{children}</Comp>;
+}
+
+/* ---------------- numerals that count ---------------- */
+
+export function CountUp({
+  to, decimals = 1, duration = 1.1, className, suffix = "",
+}: { to: number; decimals?: number; duration?: number; className?: string; suffix?: string }) {
+  const ref = React.useRef<HTMLSpanElement>(null);
+  const inView = useInView(ref, { once: true, margin: "-10% 0px" });
+  const reduce = useReducedMotion();
+  const [val, setVal] = React.useState(reduce ? to : 0);
+
+  React.useEffect(() => {
+    if (!inView || reduce) return;
+    const controls = animate(0, to, {
+      duration,
+      ease: [0.16, 1, 0.3, 1],
+      onUpdate: (v) => setVal(v),
+    });
+    return () => controls.stop();
+  }, [inView, to, duration, reduce]);
+
+  return (
+    <span ref={ref} className={className}>
+      {val.toFixed(decimals)}{suffix}
+    </span>
+  );
+}
+
+/* ---------------- bars and rings ---------------- */
+
+export function Bar({
+  value, tone = "bg-ink-950 dark:bg-ink-100", delay = 0, height = "h-[3px]",
+}: { value: number; tone?: string; delay?: number; height?: string }) {
+  const reduce = useReducedMotion();
+  return (
+    <div className={`w-full overflow-hidden rounded-full bg-ink-200 dark:bg-ink-800 ${height}`}>
+      <motion.div
+        className={`h-full rounded-full ${tone}`}
+        initial={reduce ? false : { width: 0 }}
+        whileInView={{ width: `${Math.max(0, Math.min(100, value))}%` }}
+        viewport={viewport}
+        transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay }}
+      />
+    </div>
+  );
+}
+
+/* ---------------- interactive wrappers ---------------- */
+
+/** Press feedback. Subtle enough to feel physical rather than bouncy. */
+export function Pressable({
+  children, className, onClick, disabled, ariaLabel,
+}: {
+  children: React.ReactNode; className?: string; onClick?: () => void;
+  disabled?: boolean; ariaLabel?: string;
+}) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.button
+      type="button" onClick={onClick} disabled={disabled} aria-label={ariaLabel}
+      className={className}
+      whileHover={reduce || disabled ? undefined : { y: -1 }}
+      whileTap={reduce || disabled ? undefined : { scale: 0.985, y: 0 }}
+      transition={spring}
+    >
+      {children}
+    </motion.button>
+  );
+}
+
+/** Row that lifts a hairline on hover. Used in lists instead of cards. */
+export function HoverRow({
+  children, className,
+}: { children: React.ReactNode; className?: string }) {
+  return (
+    <motion.div className={className} whileHover={{ x: 2 }} transition={spring}>
+      {children}
+    </motion.div>
+  );
+}
+
+export const fadeVariants: Variants = revealUp;

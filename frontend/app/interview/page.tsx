@@ -14,14 +14,14 @@ const VERDICT: Record<Verdict, { label: string; cls: string }> = {
   answered: { label: "Answered", cls: "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-400" },
   vague: { label: "Too vague", cls: "bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400" },
   dodged: { label: "Dodged", cls: "bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-400" },
-  conceded: { label: "Noted", cls: "bg-stone-100 text-stone-600 dark:bg-stone-900 dark:text-stone-400" },
+  conceded: { label: "Noted", cls: "bg-ink-100 text-ink-600 dark:bg-ink-900 dark:text-ink-400" },
 };
 
 const DOT: Record<Verdict, string> = {
   answered: "bg-emerald-600 dark:bg-emerald-500",
   vague: "bg-amber-600 dark:bg-amber-500",
   dodged: "bg-rose-600 dark:bg-rose-500",
-  conceded: "bg-stone-400 dark:bg-stone-600",
+  conceded: "bg-ink-400 dark:bg-ink-600",
 };
 
 export default function Interview() {
@@ -110,7 +110,7 @@ export default function Interview() {
   return (
     <div className="flex h-screen flex-col">
       {/* header doubles as the progress indicator */}
-      <header className="shrink-0 border-b border-stone-200 dark:border-stone-800">
+      <header className="shrink-0 border-b border-ink-200 dark:border-ink-800">
         <div className="mx-auto flex h-14 max-w-[760px] items-center justify-between px-6">
           <Logo size={22} />
           <div className="flex items-center gap-3">
@@ -118,24 +118,24 @@ export default function Interview() {
               <button
                 onClick={() => void voice.toggle()}
                 title="Switch to typing"
-                className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-xs font-medium text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-stone-900 dark:hover:text-stone-100"
+                className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-xs font-medium text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-900 dark:hover:bg-ink-900 dark:hover:text-ink-100"
               >
                 <Keyboard size={12} /> Type instead
               </button>
             )}
             <ThemeToggle />
             <button onClick={() => router.push("/dashboard")} aria-label="Leave interview"
-              className="grid h-7 w-7 place-items-center rounded text-stone-400 hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-stone-900 dark:hover:text-stone-100">
+              className="grid h-7 w-7 place-items-center rounded text-ink-400 hover:bg-ink-100 hover:text-ink-900 dark:hover:bg-ink-900 dark:hover:text-ink-100">
               <X size={15} />
             </button>
           </div>
         </div>
         <div className="mx-auto max-w-[760px] px-6 pb-3">
           <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="text-stone-500 dark:text-stone-500">
+            <span className="text-ink-500 dark:text-ink-500">
               {currentArea ? checklist.find((c) => c.area === currentArea)?.label ?? "Interview" : "Interview"}
             </span>
-            <span className="num text-stone-400">{answered} of {total} covered</span>
+            <span className="num text-ink-400">{answered} of {total} covered</span>
           </div>
           <Progress value={(answered / total) * 100} />
           <div className="mt-2 flex gap-1" aria-hidden="true">
@@ -143,7 +143,7 @@ export default function Interview() {
               <span key={c.area} title={c.label}
                 className={cn(
                   "h-0.5 flex-1 rounded-full transition-colors",
-                  c.verdict ? DOT[c.verdict] : c.area === currentArea ? "bg-stone-400 dark:bg-stone-600" : "bg-stone-200 dark:bg-stone-800"
+                  c.verdict ? DOT[c.verdict] : c.area === currentArea ? "bg-ink-400 dark:bg-ink-600" : "bg-ink-200 dark:bg-ink-800"
                 )} />
             ))}
           </div>
@@ -160,7 +160,7 @@ export default function Interview() {
           {messages.map((m) =>
             m.role === "founder" ? (
               <div key={m.id} className="animate-fade-up flex justify-end">
-                <p className="max-w-[85%] rounded-lg rounded-br-sm bg-stone-900 px-4 py-2.5 text-sm text-white dark:bg-stone-100 dark:text-stone-900">
+                <p className="max-w-[85%] rounded-lg rounded-br-sm bg-ink-900 px-4 py-2.5 text-sm text-white dark:bg-ink-100 dark:text-ink-900">
                   {m.text}
                 </p>
               </div>
@@ -171,7 +171,7 @@ export default function Interview() {
                     <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", VERDICT[m.verdict].cls)}>
                       {VERDICT[m.verdict].label}
                     </span>
-                    {m.missing && <span className="text-xs text-stone-500 dark:text-stone-500">{m.missing}</span>}
+                    {m.missing && <span className="text-xs text-ink-500 dark:text-ink-500">{m.missing}</span>}
                   </div>
                 )}
                 {m.isFollowUp ? (
@@ -179,10 +179,10 @@ export default function Interview() {
                     <span className="mb-1.5 block text-micro font-semibold uppercase text-amber-700 dark:text-amber-500">
                       Following up
                     </span>
-                    <p className="text-lg leading-relaxed text-stone-900 dark:text-stone-100">{m.text}</p>
+                    <p className="text-lg leading-relaxed text-ink-900 dark:text-ink-100">{m.text}</p>
                   </div>
                 ) : (
-                  <p className="text-lg leading-relaxed text-stone-900 dark:text-stone-100">{m.text}</p>
+                  <p className="text-lg leading-relaxed text-ink-900 dark:text-ink-100">{m.text}</p>
                 )}
               </div>
             )
@@ -191,7 +191,7 @@ export default function Interview() {
           {thinking && (
             <div className="flex gap-1.5" aria-label="Thinking">
               {[0, 1, 2].map((i) => (
-                <span key={i} className="h-1.5 w-1.5 animate-pulse2 rounded-full bg-stone-400 dark:bg-stone-600"
+                <span key={i} className="h-1.5 w-1.5 animate-pulse2 rounded-full bg-ink-400 dark:bg-ink-600"
                   style={{ animationDelay: `${i * 0.16}s` }} />
               ))}
             </div>
@@ -201,7 +201,7 @@ export default function Interview() {
       </div>
 
       {/* composer */}
-      <div className="shrink-0 border-t border-stone-200 bg-stone-50 dark:border-stone-800 dark:bg-[#0A0A0B]">
+      <div className="shrink-0 border-t border-ink-200 bg-ink-50 dark:border-ink-800 dark:bg-ink-950">
         <div className="mx-auto max-w-[760px] space-y-3 px-6 py-4">
           {error && <ErrorState body={error} onRetry={() => setError(null)} />}
           <VoiceBar
@@ -212,7 +212,7 @@ export default function Interview() {
 
           {done ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-stone-600 dark:text-stone-400">
+              <p className="text-sm text-ink-600 dark:text-ink-400">
                 Interview complete. {answered} of {total} areas covered.
               </p>
               <Button size="lg" onClick={() => router.push("/analyzing")}>Generate report</Button>
@@ -223,23 +223,23 @@ export default function Interview() {
               <button
                 onClick={() => void voice.toggle()}
                 disabled={messages.length === 0}
-                className="group flex w-full items-center gap-4 rounded-lg border border-stone-300 bg-white px-5 py-4 text-left transition-colors hover:border-stone-900 disabled:opacity-40 dark:border-stone-700 dark:bg-stone-950 dark:hover:border-stone-300"
+                className="group flex w-full items-center gap-4 rounded-lg border border-ink-300 bg-white px-5 py-4 text-left transition-colors hover:border-ink-900 disabled:opacity-40 dark:border-ink-700 dark:bg-ink-950 dark:hover:border-ink-300"
               >
-                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-stone-900 text-white transition-transform group-hover:scale-105 dark:bg-stone-100 dark:text-stone-900">
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-ink-900 text-white transition-transform group-hover:scale-105 dark:bg-ink-100 dark:text-ink-900">
                   <Mic size={20} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-base font-medium text-stone-900 dark:text-stone-50">
+                  <span className="block text-base font-medium text-ink-900 dark:text-ink-50">
                     Answer out loud
                   </span>
-                  <span className="mt-0.5 block text-sm text-stone-500 dark:text-stone-400">
+                  <span className="mt-0.5 block text-sm text-ink-500 dark:text-ink-400">
                     The interviewer reads each question and listens for your answer. Closer to a real meeting, and faster than typing.
                   </span>
                 </span>
               </button>
               <button
                 onClick={() => setShowText(true)}
-                className="mt-3 inline-flex items-center gap-1.5 text-sm text-stone-500 underline underline-offset-4 hover:text-stone-900 dark:hover:text-stone-200"
+                className="mt-3 inline-flex items-center gap-1.5 text-sm text-ink-500 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200"
               >
                 <Keyboard size={13} /> I&rsquo;d rather type
               </button>
@@ -257,12 +257,12 @@ export default function Interview() {
                 {!voice.enabled && voice.supported ? (
                   <button
                     onClick={() => void voice.toggle()}
-                    className="inline-flex items-center gap-1.5 text-sm font-medium text-stone-700 underline underline-offset-4 hover:text-stone-900 dark:text-stone-300 dark:hover:text-stone-100"
+                    className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-700 underline underline-offset-4 hover:text-ink-900 dark:text-ink-300 dark:hover:text-ink-100"
                   >
                     <Mic size={13} /> Switch to voice
                   </button>
                 ) : (
-                  <span className="hidden items-center gap-1 text-xs text-stone-400 sm:flex">
+                  <span className="hidden items-center gap-1 text-xs text-ink-400 sm:flex">
                     <CornerDownLeft size={11} /> Cmd + Enter to send
                   </span>
                 )}

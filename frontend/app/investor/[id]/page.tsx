@@ -57,7 +57,7 @@ export default function InvestorPage({ params }: { params: { id: string } }) {
 
   return (
     <div className="flex h-screen flex-col">
-      <header className="shrink-0 border-b border-stone-200 dark:border-stone-800">
+      <header className="shrink-0 border-b border-ink-200 dark:border-ink-800">
         <div className="mx-auto flex h-14 max-w-[760px] items-center justify-between px-6">
           <div className="flex items-center gap-3">
             <Logo size={22} />
@@ -66,15 +66,15 @@ export default function InvestorPage({ params }: { params: { id: string } }) {
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <Link href={`/report/${params.id}`} aria-label="Back to report"
-              className="grid h-7 w-7 place-items-center rounded text-stone-400 hover:bg-stone-100 hover:text-stone-900 dark:hover:bg-stone-900 dark:hover:text-stone-100">
+              className="grid h-7 w-7 place-items-center rounded text-ink-400 hover:bg-ink-100 hover:text-ink-900 dark:hover:bg-ink-900 dark:hover:text-ink-100">
               <X size={15} />
             </Link>
           </div>
         </div>
         <div className="mx-auto max-w-[760px] px-6 pb-3">
           <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="text-stone-500">Seed investor · pushing on your weakest scores</span>
-            <span className="num text-stone-400">{exchanges} of {MAX}</span>
+            <span className="text-ink-500">Seed investor · pushing on your weakest scores</span>
+            <span className="num text-ink-400">{exchanges} of {MAX}</span>
           </div>
           <Progress value={(exchanges / MAX) * 100} />
         </div>
@@ -86,12 +86,12 @@ export default function InvestorPage({ params }: { params: { id: string } }) {
           {messages.map((m) =>
             m.role === "founder" ? (
               <div key={m.id} className="animate-fade-up flex justify-end">
-                <p className="max-w-[85%] rounded-lg rounded-br-sm bg-stone-900 px-4 py-2.5 text-sm text-white dark:bg-stone-100 dark:text-stone-900">
+                <p className="max-w-[85%] rounded-lg rounded-br-sm bg-ink-900 px-4 py-2.5 text-sm text-white dark:bg-ink-100 dark:text-ink-900">
                   {m.text}
                 </p>
               </div>
             ) : (
-              <p key={m.id} className="animate-fade-up text-lg leading-relaxed text-stone-900 dark:text-stone-100">
+              <p key={m.id} className="animate-fade-up text-lg leading-relaxed text-ink-900 dark:text-ink-100">
                 {m.text}
               </p>
             )
@@ -99,7 +99,7 @@ export default function InvestorPage({ params }: { params: { id: string } }) {
           {thinking && (
             <div className="flex gap-1.5" aria-label="Thinking">
               {[0, 1, 2].map((i) => (
-                <span key={i} className="h-1.5 w-1.5 animate-pulse2 rounded-full bg-stone-400 dark:bg-stone-600"
+                <span key={i} className="h-1.5 w-1.5 animate-pulse2 rounded-full bg-ink-400 dark:bg-ink-600"
                   style={{ animationDelay: `${i * 0.16}s` }} />
               ))}
             </div>
@@ -108,12 +108,12 @@ export default function InvestorPage({ params }: { params: { id: string } }) {
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-stone-200 bg-stone-50 dark:border-stone-800 dark:bg-[#0A0A0B]">
+      <div className="shrink-0 border-t border-ink-200 bg-ink-50 dark:border-ink-800 dark:bg-ink-950">
         <div className="mx-auto max-w-[760px] space-y-3 px-6 py-4">
           {error && <ErrorState body={error} onRetry={() => setError(null)} />}
           {finished ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-stone-600 dark:text-stone-400">Session over.</p>
+              <p className="text-sm text-ink-600 dark:text-ink-400">Session over.</p>
               <Button onClick={() => router.push(`/report/${params.id}`)}>Back to report</Button>
             </div>
           ) : (

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Debrief } from "@/components/pitch/Debrief";
 import { MicOrb } from "@/components/pitch/MicOrb";
-import { Button, Chip, ErrorState, Eyebrow, Logo, Progress, Skeleton, cn } from "@/components/ui";
+import { Button, Chip, ErrorState, Label, Logo, Progress, Skeleton, cn } from "@/components/ui";
 import {
   ApiError, api, loadReport, loadSession,
   type PitchDebrief, type PitchPhase,
@@ -123,11 +123,11 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
   if (debrief && report) {
     return (
       <div className="min-h-screen">
-        <header className="border-b border-stone-200 dark:border-stone-800">
+        <header className="border-b border-ink-200 dark:border-ink-800">
           <div className="mx-auto flex h-14 max-w-[680px] items-center justify-between px-6">
             <Logo size={22} />
             <Link href={`/report/${params.id}`} aria-label="Close"
-              className="grid h-7 w-7 place-items-center rounded text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-900">
+              className="grid h-7 w-7 place-items-center rounded text-ink-400 hover:bg-ink-100 dark:hover:bg-ink-900">
               <X size={15} />
             </Link>
           </div>
@@ -141,19 +141,19 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
   if (!started) {
     return (
       <div className="flex min-h-screen flex-col">
-        <header className="border-b border-stone-200 dark:border-stone-800">
+        <header className="border-b border-ink-200 dark:border-ink-800">
           <div className="mx-auto flex h-14 max-w-[560px] items-center justify-between px-6">
             <Logo size={22} />
             <Link href={`/report/${params.id}`} aria-label="Close"
-              className="grid h-7 w-7 place-items-center rounded text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-900">
+              className="grid h-7 w-7 place-items-center rounded text-ink-400 hover:bg-ink-100 dark:hover:bg-ink-900">
               <X size={15} />
             </Link>
           </div>
         </header>
 
         <div className="mx-auto w-full max-w-[560px] px-6 py-14">
-          <Eyebrow>Mock pitch</Eyebrow>
-          <h1 className="mt-4 text-h1 font-medium text-stone-900 dark:text-stone-50">
+          <Label>Mock pitch</Label>
+          <h1 className="mt-4 text-h1 font-medium text-ink-900 dark:text-ink-50">
             You&rsquo;re about to meet an investor
           </h1>
 
@@ -162,26 +162,26 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
               : <div className="mt-6 space-y-2"><Skeleton className="h-5 w-3/4" /><Skeleton className="h-5 w-1/2" /></div>
           ) : (
             <>
-              <p className="measure mt-3 text-base text-stone-600 dark:text-stone-400">
+              <p className="measure mt-3 text-base text-ink-600 dark:text-ink-400">
                 They have read your report. They will open by asking you to pitch, then spend the
                 meeting on the parts where you scored worst. Spoken, in real time — you talk, they
                 answer back.
               </p>
 
               <div className="mt-8">
-                <Eyebrow>They will go after</Eyebrow>
+                <Label>They will go after</Label>
                 <ul className="mt-3 space-y-2">
                   {weakest.map((s) => (
                     <li key={s.key} className="flex items-baseline gap-3 text-sm">
                       <span className="num w-8 shrink-0 text-rose-700 dark:text-rose-400">{s.score.toFixed(1)}</span>
-                      <span className="text-stone-800 dark:text-stone-200">{s.label}</span>
-                      <span className="text-stone-500 dark:text-stone-500">— {s.reason}</span>
+                      <span className="text-ink-800 dark:text-ink-200">{s.label}</span>
+                      <span className="text-ink-500 dark:text-ink-500">— {s.reason}</span>
                     </li>
                   ))}
                 </ul>
               </div>
 
-              <div className="mt-8 space-y-2 text-sm text-stone-500 dark:text-stone-500">
+              <div className="mt-8 space-y-2 text-sm text-ink-500 dark:text-ink-500">
                 <p>· About 8 questions, roughly 10 minutes.</p>
                 <p>· Speak naturally. It sends when you stop talking.</p>
                 <p>· You can cut them off mid-sentence, like a real meeting.</p>
@@ -206,7 +206,7 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
                   <Button size="lg" variant="secondary">Text version</Button>
                 </Link>
               </div>
-              <p className="mt-3 text-xs text-stone-400">
+              <p className="mt-3 text-xs text-ink-400">
                 Your browser sends audio to its speech service for transcription.
               </p>
             </>
@@ -219,22 +219,22 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
   /* ---------- the room ---------- */
   return (
     <div className="flex h-screen flex-col">
-      <header className="shrink-0 border-b border-stone-200 dark:border-stone-800">
+      <header className="shrink-0 border-b border-ink-200 dark:border-ink-800">
         <div className="mx-auto flex h-14 max-w-[720px] items-center justify-between px-6">
           <div className="flex items-center gap-3">
-            <span className="grid h-7 w-7 place-items-center rounded-full bg-stone-900 text-[10px] font-semibold text-white dark:bg-stone-100 dark:text-stone-900">
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-ink-900 text-[10px] font-semibold text-white dark:bg-ink-100 dark:text-ink-900">
               VC
             </span>
             <div>
-              <p className="text-sm font-medium text-stone-900 dark:text-stone-100">Seed investor</p>
-              <p className="text-xs text-stone-500">{PHASE_LABEL[phase]}</p>
+              <p className="text-sm font-medium text-ink-900 dark:text-ink-100">Seed investor</p>
+              <p className="text-xs text-ink-500">{PHASE_LABEL[phase]}</p>
             </div>
           </div>
           <div className="flex items-center gap-4">
-            <span className="num text-sm text-stone-500">{mmss}</span>
+            <span className="num text-sm text-ink-500">{mmss}</span>
             <button onClick={() => { voice.stopAll(); router.push(`/report/${params.id}`); }}
               aria-label="Leave the meeting"
-              className="grid h-7 w-7 place-items-center rounded text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-900">
+              className="grid h-7 w-7 place-items-center rounded text-ink-400 hover:bg-ink-100 dark:hover:bg-ink-900">
               <X size={15} />
             </button>
           </div>
@@ -250,26 +250,26 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
             <ErrorState body={error} onRetry={() => { setError(null); void advance(); }} />
           ) : debriefing ? (
             <div className="text-center">
-              <p className="text-h2 text-stone-900 dark:text-stone-50">Writing up the meeting…</p>
-              <p className="mt-2 text-sm text-stone-500">Scoring how you handled it.</p>
+              <p className="text-h2 text-ink-900 dark:text-ink-50">Writing up the meeting…</p>
+              <p className="mt-2 text-sm text-ink-500">Scoring how you handled it.</p>
             </div>
           ) : (
             <>
               {lastFounder && (
-                <p className="mb-8 text-center text-sm text-stone-400 dark:text-stone-600">
+                <p className="mb-8 text-center text-sm text-ink-400 dark:text-ink-600">
                   You said: &ldquo;{lastFounder.text.slice(0, 120)}{lastFounder.text.length > 120 ? "…" : ""}&rdquo;
                 </p>
               )}
 
               <p className={cn(
-                "text-center text-2xl leading-snug text-stone-900 transition-opacity duration-300 dark:text-stone-50",
+                "text-center text-2xl leading-snug text-ink-900 transition-opacity duration-300 dark:text-ink-50",
                 voice.state === "thinking" && "opacity-40"
               )}>
                 {lastAi?.text ?? "…"}
               </p>
 
               {voice.transcript && (
-                <p className="mt-8 text-center text-base text-stone-500 dark:text-stone-400">
+                <p className="mt-8 text-center text-base text-ink-500 dark:text-ink-400">
                   {voice.transcript}
                 </p>
               )}
@@ -284,13 +284,13 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
           <div className="flex items-center gap-3">
             {voice.state === "investor-speaking" && (
               <button onClick={voice.interrupt}
-                className="text-xs font-medium text-stone-500 underline underline-offset-4 hover:text-stone-900 dark:hover:text-stone-200">
+                className="text-xs font-medium text-ink-500 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200">
                 Cut in
               </button>
             )}
             {voice.state === "listening" && (
               <button onClick={voice.submitNow}
-                className="text-xs font-medium text-stone-500 underline underline-offset-4 hover:text-stone-900 dark:hover:text-stone-200">
+                className="text-xs font-medium text-ink-500 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200">
                 Done answering
               </button>
             )}

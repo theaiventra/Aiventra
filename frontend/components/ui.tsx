@@ -1,12 +1,16 @@
 "use client";
-import { AlertCircle, Check, ChevronDown, Loader2, Sparkles } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, Loader2 } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
 import * as React from "react";
+import { quick, spring } from "@/lib/motion";
 
 export function cn(...p: (string | false | null | undefined)[]) {
   return p.filter(Boolean).join(" ");
 }
 
-/* ============================ tone ============================ */
+/* ============================ tone ============================
+   The ONLY colour in the interface. Chrome is monochrome by design, so a
+   score is the only thing on screen that is ever coloured. */
 
 export type Tone = "good" | "caution" | "risk";
 export type Confidence = "high" | "medium" | "low";
@@ -14,24 +18,24 @@ export type Confidence = "high" | "medium" | "low";
 export const TONE = {
   good: {
     text: "text-emerald-700 dark:text-emerald-400",
-    dot: "bg-emerald-600 dark:bg-emerald-500",
-    bar: "bg-emerald-600 dark:bg-emerald-500",
-    soft: "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-400",
-    hex: "#059669",
+    dot: "bg-emerald-600 dark:bg-emerald-400",
+    bar: "bg-emerald-600 dark:bg-emerald-400",
+    soft: "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300",
+    hex: "#047857",
   },
   caution: {
     text: "text-amber-700 dark:text-amber-400",
-    dot: "bg-amber-600 dark:bg-amber-500",
-    bar: "bg-amber-600 dark:bg-amber-500",
-    soft: "bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400",
-    hex: "#d97706",
+    dot: "bg-amber-600 dark:bg-amber-400",
+    bar: "bg-amber-600 dark:bg-amber-400",
+    soft: "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-300",
+    hex: "#b45309",
   },
   risk: {
     text: "text-rose-700 dark:text-rose-400",
-    dot: "bg-rose-600 dark:bg-rose-500",
-    bar: "bg-rose-600 dark:bg-rose-500",
-    soft: "bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-400",
-    hex: "#e11d48",
+    dot: "bg-rose-600 dark:bg-rose-400",
+    bar: "bg-rose-600 dark:bg-rose-400",
+    soft: "bg-rose-50 text-rose-900 dark:bg-rose-500/10 dark:text-rose-300",
+    hex: "#be123c",
   },
 } as const;
 
@@ -39,7 +43,7 @@ export const toneForScore = (s: number): Tone => (s >= 7 ? "good" : s >= 5 ? "ca
 
 /* ============================ button ============================ */
 
-type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
+type BtnProps = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onAnimationStart" | "onDragStart" | "onDragEnd" | "onDrag"> & {
   variant?: "primary" | "secondary" | "ghost" | "danger";
   size?: "sm" | "md" | "lg";
   loading?: boolean;
@@ -49,39 +53,50 @@ type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
 export function Button({
   variant = "primary", size = "md", loading, icon, className, children, disabled, ...p
 }: BtnProps) {
+  const reduce = useReducedMotion();
   const variants = {
     primary:
-      "bg-stone-900 text-white hover:bg-stone-800 dark:bg-stone-50 dark:text-stone-900 dark:hover:bg-white",
+      "bg-ink-950 text-ink-50 hover:bg-ink-800 dark:bg-ink-50 dark:text-ink-950 dark:hover:bg-white",
     secondary:
-      "border border-stone-300 bg-white text-stone-800 hover:bg-stone-50 dark:border-stone-700 dark:bg-transparent dark:text-stone-200 dark:hover:bg-stone-900",
+      "border border-ink-300 text-ink-800 hover:border-ink-950 hover:bg-ink-100/60 dark:border-ink-700 dark:text-ink-200 dark:hover:border-ink-400 dark:hover:bg-ink-900",
     ghost:
-      "text-stone-600 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-900 dark:hover:text-stone-100",
-    danger: "bg-rose-600 text-white hover:bg-rose-700",
+      "text-ink-500 hover:bg-ink-100 hover:text-ink-950 dark:text-ink-400 dark:hover:bg-ink-900 dark:hover:text-ink-50",
+    danger: "bg-rose-700 text-white hover:bg-rose-800",
   } as const;
-  const sizes = { sm: "h-8 px-3 text-sm", md: "h-9 px-4 text-sm", lg: "h-11 px-5 text-base" } as const;
+  const sizes = {
+    sm: "h-8 px-3 text-xs gap-1.5",
+    md: "h-9 px-4 text-sm gap-2",
+    lg: "h-11 px-5 text-sm gap-2",
+  } as const;
+
+  const inert = disabled || loading;
   return (
-    <button
-      disabled={disabled || loading}
+    <motion.button
+      disabled={inert}
+      whileHover={reduce || inert ? undefined : { y: -1 }}
+      whileTap={reduce || inert ? undefined : { scale: 0.985, y: 0 }}
+      transition={spring}
       className={cn(
-        "inline-flex select-none items-center justify-center gap-2 rounded font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40",
+        "inline-flex select-none items-center justify-center rounded font-medium",
+        "transition-colors duration-150 disabled:pointer-events-none disabled:opacity-35",
         variants[variant], sizes[size], className
       )}
-      {...p}
+      {...(p as React.ComponentProps<typeof motion.button>)}
     >
-      {loading ? <Loader2 size={14} className="animate-spin" /> : icon}
+      {loading ? <Loader2 size={13} className="animate-spin" /> : icon}
       {children}
-    </button>
+    </motion.button>
   );
 }
 
-/* ============================ surfaces ============================ */
+/* ============================ surfaces ============================
+   Cards are rare on purpose. Structure comes from rules and space. */
 
-/** Use only for interactive or detachable things. Prefer rules + spacing. */
 export function Card({ className, children, ...p }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-lg border border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-950",
+        "rounded-lg border border-ink-200 bg-white dark:border-ink-800 dark:bg-ink-900/40",
         className
       )}
       {...p}
@@ -92,22 +107,34 @@ export function Card({ className, children, ...p }: React.HTMLAttributes<HTMLDiv
 }
 
 export function Divider({ className }: { className?: string }) {
-  return <hr className={cn("border-t border-stone-200 dark:border-stone-800", className)} />;
+  return <hr className={cn("border-t border-ink-200 dark:border-ink-800", className)} />;
 }
 
-export function Eyebrow({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <p className={cn("eyebrow", className)}>{children}</p>;
+/** The mono second voice. Every label in the product uses this. */
+export function Label({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <p className={cn("label", className)}>{children}</p>;
 }
+/** Back-compat alias: older screens still import Eyebrow. */
+export const Eyebrow = Label;
 
-/* ============================ chips ============================ */
+
+/** Monospace index number, e.g. 03 — used to number sections and items. */
+export function Index({ n, className }: { n: number | string; className?: string }) {
+  const s = typeof n === "number" ? String(n).padStart(2, "0") : n;
+  return (
+    <span className={cn("num font-mono text-mono-sm text-ink-300 dark:text-ink-700", className)}>
+      {s}
+    </span>
+  );
+}
 
 export function Chip({
   className, children, tone,
 }: { className?: string; children: React.ReactNode; tone?: Tone }) {
   return (
     <span className={cn(
-      "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium",
-      tone ? TONE[tone].soft : "bg-stone-100 text-stone-600 dark:bg-stone-900 dark:text-stone-400",
+      "inline-flex items-center gap-1.5 rounded-full px-2 py-[3px] font-mono text-mono-sm uppercase",
+      tone ? TONE[tone].soft : "bg-ink-100 text-ink-600 dark:bg-ink-900 dark:text-ink-400",
       className
     )}>
       {children}
@@ -118,7 +145,10 @@ export function Chip({
 /* ============================ form ============================ */
 
 const field =
-  "w-full rounded border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 transition-colors placeholder:text-stone-400 hover:border-stone-400 focus:border-stone-900 focus:outline-none focus:ring-0 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100 dark:hover:border-stone-600 dark:focus:border-stone-300";
+  "w-full rounded border border-ink-300 bg-transparent px-3 py-2 text-sm text-ink-950 " +
+  "transition-[border-color,box-shadow] duration-150 " +
+  "hover:border-ink-400 focus:border-ink-950 focus:shadow-hair focus:outline-none focus:ring-0 " +
+  "dark:border-ink-700 dark:text-ink-50 dark:hover:border-ink-600 dark:focus:border-ink-300";
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
   function Input({ className, ...p }, ref) { return <input ref={ref} className={cn(field, className)} {...p} />; }
@@ -137,16 +167,19 @@ export function Field({
 }: { label: string; hint?: string; error?: string; children: React.ReactNode; optional?: boolean }) {
   return (
     <label className="block">
-      <span className="flex items-baseline justify-between">
-        <span className="text-sm font-medium text-stone-800 dark:text-stone-200">{label}</span>
-        {optional && <span className="text-xs text-stone-400">Optional</span>}
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="text-sm font-medium text-ink-900 dark:text-ink-100">{label}</span>
+        {optional && <span className="label">Optional</span>}
       </span>
-      {hint && <span className="mt-0.5 block text-xs text-stone-500 dark:text-stone-500">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-ink-500">{hint}</span>}
       <div className="mt-2">{children}</div>
       {error && (
-        <span className="mt-1.5 flex items-center gap-1 text-xs text-rose-600 dark:text-rose-400">
+        <motion.span
+          initial={{ opacity: 0, y: -3 }} animate={{ opacity: 1, y: 0 }} transition={quick}
+          className="mt-1.5 flex items-center gap-1.5 text-xs text-rose-700 dark:text-rose-400"
+        >
           <AlertCircle size={12} /> {error}
-        </span>
+        </motion.span>
       )}
     </label>
   );
@@ -155,18 +188,16 @@ export function Field({
 /* ============================ states ============================ */
 
 export function EmptyState({
-  icon, title, body, action,
-}: { icon?: React.ReactNode; title: string; body: string; action?: React.ReactNode }) {
+  title, body, action,
+}: { title: string; body: string; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center px-6 py-16 text-center">
-      {icon && (
-        <div className="mb-4 grid h-11 w-11 place-items-center rounded-lg border border-stone-200 text-stone-400 dark:border-stone-800 dark:text-stone-600">
-          {icon}
-        </div>
-      )}
-      <h3 className="text-h3 text-stone-900 dark:text-stone-100">{title}</h3>
-      <p className="measure mt-1.5 text-sm text-stone-500 dark:text-stone-400">{body}</p>
-      {action && <div className="mt-5">{action}</div>}
+    <div className="py-20">
+      <div className="mx-auto max-w-sm text-center">
+        <div className="mx-auto mb-6 h-px w-12 bg-ink-300 dark:bg-ink-700" />
+        <h3 className="text-h2 text-ink-950 dark:text-ink-50">{title}</h3>
+        <p className="mt-2 text-sm leading-relaxed text-ink-500">{body}</p>
+        {action && <div className="mt-7">{action}</div>}
+      </div>
     </div>
   );
 }
@@ -175,27 +206,30 @@ export function ErrorState({
   title = "Something went wrong", body, onRetry,
 }: { title?: string; body: string; onRetry?: () => void }) {
   return (
-    <div className="rounded-lg border border-rose-200 bg-rose-50/60 p-5 dark:border-rose-500/25 dark:bg-rose-500/5">
-      <div className="flex items-start gap-3">
-        <AlertCircle size={16} className="mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-rose-900 dark:text-rose-300">{title}</p>
-          <p className="mt-1 text-sm text-rose-800/80 dark:text-rose-400/80">{body}</p>
-          {onRetry && (
-            <button onClick={onRetry} className="mt-3 text-sm font-medium text-rose-900 underline underline-offset-4 dark:text-rose-300">
-              Try again
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
+    <motion.div
+      initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={quick}
+      className="border-l-2 border-rose-600 py-3 pl-4"
+    >
+      <p className="text-sm font-medium text-ink-950 dark:text-ink-50">{title}</p>
+      <p className="mt-1 text-sm text-ink-600 dark:text-ink-400">{body}</p>
+      {onRetry && (
+        <button onClick={onRetry}
+          className="mt-2 font-mono text-mono-sm uppercase text-ink-950 underline underline-offset-4 dark:text-ink-100">
+          Retry
+        </button>
+      )}
+    </motion.div>
   );
 }
 
 export function Skeleton({ className }: { className?: string }) {
   return (
-    <div className={cn("relative overflow-hidden rounded bg-stone-100 dark:bg-stone-900", className)}>
-      <div className="absolute inset-0 -translate-x-full animate-shimmer bg-gradient-to-r from-transparent via-white/50 to-transparent dark:via-white/5" />
+    <div className={cn("relative overflow-hidden rounded bg-ink-100 dark:bg-ink-900", className)}>
+      <motion.div
+        className="absolute inset-0 bg-gradient-to-r from-transparent via-white/60 to-transparent dark:via-white/[0.04]"
+        animate={{ x: ["-100%", "100%"] }}
+        transition={{ duration: 1.4, repeat: Infinity, ease: "linear" }}
+      />
     </div>
   );
 }
@@ -204,11 +238,9 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function AiLabel({ className }: { className?: string }) {
   return (
-    <span className={cn(
-      "inline-flex items-center gap-1 text-micro font-semibold uppercase text-blue-600 dark:text-blue-400",
-      className
-    )}>
-      <Sparkles size={10} /> AI generated
+    <span className={cn("inline-flex items-center gap-1.5 label", className)}>
+      <span className="h-1 w-1 rounded-full bg-ink-400" aria-hidden="true" />
+      AI generated
     </span>
   );
 }
@@ -216,30 +248,31 @@ export function AiLabel({ className }: { className?: string }) {
 export function ConfidenceMeter({ level }: { level: Confidence }) {
   const bars = { high: 3, medium: 2, low: 1 }[level];
   return (
-    <span
-      className="inline-flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-500"
-      title={`Model confidence: ${level}`}
-    >
+    <span className="inline-flex items-center gap-1.5 label" title={`Model confidence: ${level}`}>
       <span className="flex items-end gap-[2px]" aria-hidden="true">
         {[0, 1, 2].map((i) => (
-          <span
+          <motion.span
             key={i}
-            className={cn("w-[3px] rounded-[1px]", i < bars ? "bg-stone-500 dark:bg-stone-400" : "bg-stone-200 dark:bg-stone-800")}
-            style={{ height: `${5 + i * 2}px` }}
+            initial={{ scaleY: 0.3, opacity: 0.4 }}
+            whileInView={{ scaleY: 1, opacity: i < bars ? 1 : 0.25 }}
+            viewport={{ once: true }}
+            transition={{ delay: i * 0.06, ...spring }}
+            className={cn("w-[2px] origin-bottom rounded-sm",
+              i < bars ? "bg-ink-500 dark:bg-ink-400" : "bg-ink-300 dark:bg-ink-800")}
+            style={{ height: `${4 + i * 2}px` }}
           />
         ))}
       </span>
-      {level} confidence
+      {level}
     </span>
   );
 }
 
-/** The founder's own words. Never paraphrased. */
 export function EvidenceQuote({ children }: { children: React.ReactNode }) {
   return (
-    <blockquote className="border-l-2 border-stone-300 pl-3 text-sm italic text-stone-600 dark:border-stone-700 dark:text-stone-400">
+    <blockquote className="border-l border-ink-300 pl-4 text-sm italic text-ink-600 dark:border-ink-700 dark:text-ink-400">
       &ldquo;{children}&rdquo;
-      <cite className="mt-1 block not-italic text-xs text-stone-400">your words, verbatim</cite>
+      <cite className="mt-1.5 block not-italic label">your words, verbatim</cite>
     </blockquote>
   );
 }
@@ -248,17 +281,19 @@ export function Reasoning({ children, label = "Why this score" }: { children: Re
   const [open, setOpen] = React.useState(false);
   return (
     <div>
-      <button
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="inline-flex items-center gap-1 text-xs font-medium text-stone-500 transition-colors hover:text-stone-900 dark:text-stone-500 dark:hover:text-stone-200"
-      >
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open}
+        className="group inline-flex items-center gap-1.5 label transition-colors hover:text-ink-950 dark:hover:text-ink-100">
         {label}
-        <ChevronDown size={12} className={cn("transition-transform duration-200", open && "rotate-180")} />
+        <ChevronDown size={11} className={cn("transition-transform duration-200", open && "rotate-180")} />
       </button>
-      {open && (
-        <div className="animate-fade-in mt-2 text-sm text-stone-600 dark:text-stone-400">{children}</div>
-      )}
+      <motion.div
+        initial={false}
+        animate={{ height: open ? "auto" : 0, opacity: open ? 1 : 0 }}
+        transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+        className="overflow-hidden"
+      >
+        <div className="pt-2 text-sm text-ink-600 dark:text-ink-400">{children}</div>
+      </motion.div>
     </div>
   );
 }
@@ -267,26 +302,33 @@ export function ProcessingState({
   stages, current,
 }: { stages: { key: string; label: string }[]; current: number }) {
   return (
-    <ul className="space-y-3" aria-live="polite">
+    <ul className="space-y-4" aria-live="polite">
       {stages.map((s, i) => {
         const state = i < current ? "done" : i === current ? "active" : "todo";
         return (
-          <li key={s.key} className="flex items-center gap-3">
-            <span className={cn(
-              "grid h-4 w-4 shrink-0 place-items-center rounded-full border transition-colors",
-              state === "done" && "border-stone-900 bg-stone-900 dark:border-stone-100 dark:bg-stone-100",
-              state === "active" && "border-stone-900 dark:border-stone-100",
-              state === "todo" && "border-stone-300 dark:border-stone-700"
-            )}>
-              {state === "done" && <Check size={9} strokeWidth={3} className="text-white dark:text-stone-900" />}
-              {state === "active" && <span className="h-1.5 w-1.5 animate-pulse2 rounded-full bg-stone-900 dark:bg-stone-100" />}
+          <li key={s.key} className="flex items-center gap-4">
+            <span className="num font-mono text-mono-sm text-ink-300 dark:text-ink-700">
+              {String(i + 1).padStart(2, "0")}
             </span>
             <span className={cn(
-              "text-sm transition-colors",
-              state === "todo" ? "text-stone-400 dark:text-stone-600"
-                : state === "active" ? "font-medium text-stone-900 dark:text-stone-100"
-                : "text-stone-500 dark:text-stone-500"
+              "grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full border transition-colors duration-300",
+              state === "done" && "border-ink-950 bg-ink-950 dark:border-ink-100 dark:bg-ink-100",
+              state === "active" && "border-ink-950 dark:border-ink-100",
+              state === "todo" && "border-ink-300 dark:border-ink-800"
             )}>
+              {state === "done" && <Check size={8} strokeWidth={3.5} className="text-ink-50 dark:text-ink-950" />}
+              {state === "active" && (
+                <motion.span
+                  className="h-1.5 w-1.5 rounded-full bg-ink-950 dark:bg-ink-100"
+                  animate={{ opacity: [0.3, 1, 0.3] }}
+                  transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
+                />
+              )}
+            </span>
+            <span className={cn("text-sm transition-colors duration-300",
+              state === "todo" ? "text-ink-400 dark:text-ink-600"
+                : state === "active" ? "font-medium text-ink-950 dark:text-ink-50"
+                : "text-ink-500")}>
               {s.label}
             </span>
           </li>
@@ -296,29 +338,27 @@ export function ProcessingState({
   );
 }
 
-/* ============================ misc ============================ */
-
 export function Progress({ value, className }: { value: number; className?: string }) {
   return (
-    <div className={cn("h-1 w-full overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800", className)}>
-      <div
-        className="h-full rounded-full bg-stone-900 transition-[width] duration-500 ease-out dark:bg-stone-100"
-        style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
+    <div className={cn("h-px w-full overflow-hidden bg-ink-200 dark:bg-ink-800", className)}>
+      <motion.div
+        className="h-full bg-ink-950 dark:bg-ink-100"
+        animate={{ width: `${Math.max(0, Math.min(100, value))}%` }}
+        transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
       />
     </div>
   );
 }
 
-export function Logo({ size = 28 }: { size?: number }) {
+/** Wordmark. The dot is the only piece of brand furniture in the product. */
+export function Logo({ size = 24 }: { size?: number }) {
   return (
-    <span className="flex items-center gap-2">
-      <span
-        className="grid place-items-center rounded bg-stone-900 font-semibold text-white dark:bg-stone-50 dark:text-stone-900"
-        style={{ width: size, height: size, fontSize: size * 0.5 }}
-      >
-        A
+    <span className="flex items-center gap-2.5">
+      <span className="relative grid place-items-center" style={{ width: size, height: size }}>
+        <span className="absolute inset-0 rounded-[3px] bg-ink-950 dark:bg-ink-50" />
+        <span className="absolute h-1 w-1 rounded-full bg-ink-50 dark:bg-ink-950" />
       </span>
-      <span className="text-sm font-medium tracking-tight text-stone-900 dark:text-stone-100">Aiventra</span>
+      <span className="text-sm font-medium tracking-tight text-ink-950 dark:text-ink-50">Aiventra</span>
     </span>
   );
 }

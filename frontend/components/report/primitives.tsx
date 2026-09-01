@@ -1,19 +1,24 @@
 "use client";
+import { motion } from "framer-motion";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import type { Severity } from "@/lib/report-types";
-import { AiLabel, Eyebrow, cn } from "@/components/ui";
+import { AiLabel, Index, Label, cn } from "@/components/ui";
+import { Reveal } from "@/components/motion";
 
-export { cn, TONE, toneForScore, Chip, Card, AiLabel, ConfidenceMeter, EvidenceQuote } from "@/components/ui";
+export { cn, TONE, toneForScore, Chip, Card, AiLabel, ConfidenceMeter, EvidenceQuote, Index, Label } from "@/components/ui";
 
 export const SEVERITY: Record<Severity, { label: string; soft: string; dot: string; edge: string }> = {
-  critical: { label: "Critical", soft: "bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-400", dot: "bg-rose-600", edge: "border-l-rose-500" },
-  high: { label: "High", soft: "bg-orange-50 text-orange-800 dark:bg-orange-500/10 dark:text-orange-400", dot: "bg-orange-500", edge: "border-l-orange-500" },
-  medium: { label: "Medium", soft: "bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400", dot: "bg-amber-500", edge: "border-l-amber-500" },
-  low: { label: "Low", soft: "bg-stone-100 text-stone-600 dark:bg-stone-900 dark:text-stone-400", dot: "bg-stone-400", edge: "border-l-stone-300" },
+  critical: { label: "Critical", soft: "bg-rose-50 text-rose-900 dark:bg-rose-500/10 dark:text-rose-300", dot: "bg-rose-600", edge: "border-l-rose-600" },
+  high: { label: "High", soft: "bg-orange-50 text-orange-900 dark:bg-orange-500/10 dark:text-orange-300", dot: "bg-orange-500", edge: "border-l-orange-500" },
+  medium: { label: "Medium", soft: "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-300", dot: "bg-amber-500", edge: "border-l-amber-500" },
+  low: { label: "Low", soft: "bg-ink-100 text-ink-600 dark:bg-ink-900 dark:text-ink-400", dot: "bg-ink-400", edge: "border-l-ink-300" },
 };
 
-/** Editorial section: numbered rule, title, generous space. No card. */
+/**
+ * A numbered dossier section. The index sits in the left margin like a
+ * reference mark, not inside a card header.
+ */
 export function Section({
   id, number, title, subtitle, children, ai = true,
 }: {
@@ -21,23 +26,29 @@ export function Section({
   children: React.ReactNode; ai?: boolean;
 }) {
   return (
-    <section id={id} className="scroll-mt-20 border-t border-stone-200 pt-8 dark:border-stone-800">
-      <div className="mb-7 flex items-start justify-between gap-6">
-        <div className="min-w-0">
-          <div className="flex items-baseline gap-3">
-            <span className="num text-micro font-semibold text-stone-300 dark:text-stone-700">{number}</span>
-            <h2 className="text-h2 text-stone-900 dark:text-stone-50">{title}</h2>
+    <section id={id} className="scroll-mt-24 border-t border-ink-200 pt-10 dark:border-ink-800">
+      <Reveal>
+        <div className="grid grid-cols-12 gap-x-6 gap-y-3 pb-9">
+          <div className="col-span-12 flex items-baseline gap-5 lg:col-span-7">
+            <Index n={number} />
+            <div className="min-w-0">
+              <h2 className="text-h1 text-ink-950 dark:text-ink-50">{title}</h2>
+              {subtitle && <p className="measure mt-3 text-sm text-ink-500">{subtitle}</p>}
+            </div>
           </div>
-          {subtitle && <p className="measure mt-2 text-sm text-stone-500 dark:text-stone-400">{subtitle}</p>}
+          {ai && (
+            <div className="col-span-12 lg:col-span-3 lg:col-start-10 lg:text-right">
+              <AiLabel className="no-print" />
+            </div>
+          )}
         </div>
-        {ai && <AiLabel className="no-print mt-1 shrink-0" />}
-      </div>
+      </Reveal>
       {children}
     </section>
   );
 }
 
-/** Inline disclosure. A button, not a card. */
+/** Inline disclosure. Height animates; nothing pops. */
 export function Disclose({
   summary, children, defaultOpen = false,
 }: { summary: React.ReactNode; children: React.ReactNode; defaultOpen?: boolean }) {
@@ -45,12 +56,22 @@ export function Disclose({
   return (
     <div>
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open}
-        className="group flex w-full items-start gap-3 text-left">
+        className="group flex w-full items-start gap-4 text-left">
         <div className="min-w-0 flex-1">{summary}</div>
         <ChevronDown size={14}
-          className={cn("mt-1 shrink-0 text-stone-300 transition-transform duration-200 group-hover:text-stone-500 dark:text-stone-700", open && "rotate-180")} />
+          className={cn(
+            "mt-1 shrink-0 text-ink-300 transition-all duration-300 group-hover:text-ink-600 dark:text-ink-700",
+            open && "rotate-180"
+          )} />
       </button>
-      {open && <div className="animate-fade-in">{children}</div>}
+      <motion.div
+        initial={false}
+        animate={{ height: open ? "auto" : 0, opacity: open ? 1 : 0 }}
+        transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+        className="overflow-hidden"
+      >
+        {children}
+      </motion.div>
     </div>
   );
 }
@@ -58,8 +79,8 @@ export function Disclose({
 export function Meta({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <Eyebrow>{label}</Eyebrow>
-      <p className="mt-1 text-sm text-stone-800 dark:text-stone-200">{value}</p>
+      <Label>{label}</Label>
+      <p className="mt-2 text-sm text-ink-900 dark:text-ink-200">{value}</p>
     </div>
   );
 }

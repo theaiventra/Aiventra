@@ -26,12 +26,12 @@ export default function Signup() {
     <AuthLayout
       title="Save your report"
       subtitle="Create an account to keep your analysis and track your readiness over time."
-      footer={<>Already have one? <Link href="/login" className="text-stone-900 underline underline-offset-4 dark:text-stone-100">Sign in</Link></>}
+      footer={<>Already have one? <Link href="/login" className="text-ink-900 underline underline-offset-4 dark:text-ink-100">Sign in</Link></>}
     >
       <OAuthButtons />
       <div className="my-5 flex items-center gap-3">
         <Divider className="flex-1" />
-        <span className="text-xs text-stone-400">or</span>
+        <span className="text-xs text-ink-400">or</span>
         <Divider className="flex-1" />
       </div>
       <form onSubmit={submit} className="space-y-4">
@@ -42,8 +42,8 @@ export default function Signup() {
           <Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" />
         </Field>
         {strength && (
-          <p className="-mt-2 text-xs text-stone-500">
-            Strength: <span className="font-medium text-stone-700 dark:text-stone-300">{strength}</span>
+          <p className="-mt-2 text-xs text-ink-500">
+            Strength: <span className="font-medium text-ink-700 dark:text-ink-300">{strength}</span>
           </p>
         )}
         <Button type="submit" loading={loading} className="w-full" size="lg">Create account</Button>

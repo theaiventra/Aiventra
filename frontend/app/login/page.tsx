@@ -24,12 +24,12 @@ export default function Login() {
     <AuthLayout
       title="Sign in"
       subtitle="Pick up where you left off."
-      footer={<>New here? <Link href="/onboarding" className="text-stone-900 underline underline-offset-4 dark:text-stone-100">Start an analysis</Link> — no account needed.</>}
+      footer={<>New here? <Link href="/onboarding" className="text-ink-900 underline underline-offset-4 dark:text-ink-100">Start an analysis</Link> — no account needed.</>}
     >
       <OAuthButtons />
       <div className="my-5 flex items-center gap-3">
         <Divider className="flex-1" />
-        <span className="text-xs text-stone-400">or</span>
+        <span className="text-xs text-ink-400">or</span>
         <Divider className="flex-1" />
       </div>
       <form onSubmit={submit} className="space-y-4">
@@ -40,7 +40,7 @@ export default function Login() {
           <Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" />
         </Field>
         <div className="flex justify-end">
-          <Link href="/forgot" className="text-sm text-stone-500 hover:text-stone-900 dark:hover:text-stone-200">Forgot password?</Link>
+          <Link href="/forgot" className="text-sm text-ink-500 hover:text-ink-900 dark:hover:text-ink-200">Forgot password?</Link>
         </div>
         <Button type="submit" loading={loading} className="w-full" size="lg">Sign in</Button>
       </form>

@@ -9,7 +9,7 @@ import {
   Checklist, Competition, Executive, ExportBar, Gtm, Investor, Market, Model,
   Problem, Questions, Risks, Roadmap, Scores, SwotGrid,
 } from "@/components/report/sections";
-import { Button, Chip, Divider, Eyebrow, Logo, TONE, cn, toneForScore } from "@/components/ui";
+import { Button, Chip, Divider, Label, Logo, TONE, cn, toneForScore } from "@/components/ui";
 import { api, loadReport, loadSession } from "@/lib/api";
 import { FULL_REPORT } from "@/lib/report-mock";
 import type { FullReport } from "@/lib/report-types";
@@ -64,7 +64,7 @@ export default function Report({ params }: { params: { id: string } }) {
 
   return (
     <div className="min-h-screen">
-      <header className="no-print sticky top-0 z-40 border-b border-stone-200 bg-stone-50/85 backdrop-blur-md dark:border-stone-800 dark:bg-[#0A0A0B]/85">
+      <header className="no-print sticky top-0 z-40 border-b border-ink-200 bg-ink-50/85 backdrop-blur-md dark:border-ink-800 dark:bg-ink-950/85">
         <div className="mx-auto flex h-14 max-w-app items-center justify-between px-6">
           <Link href="/dashboard"><Logo size={22} /></Link>
           <div className="flex items-center gap-2">
@@ -80,15 +80,15 @@ export default function Report({ params }: { params: { id: string } }) {
         {/* masthead */}
         <section className="py-12">
           <div className="flex flex-wrap items-center gap-2">
-            <Eyebrow>Investor readiness report</Eyebrow>
+            <Label>Investor readiness report</Label>
             {isSample && <Chip tone="caution">Sample</Chip>}
           </div>
 
           <div className="mt-5 flex flex-col gap-10 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0 flex-1">
-              <h1 className="text-display font-medium text-stone-900 dark:text-stone-50">{report.profile.name}</h1>
-              <p className="measure mt-3 text-base text-stone-600 dark:text-stone-400">{report.profile.oneLiner}</p>
-              <p className="measure mt-6 border-l-2 border-stone-900 pl-4 text-base leading-relaxed text-stone-800 dark:border-stone-100 dark:text-stone-200">
+              <h1 className="text-display font-medium text-ink-900 dark:text-ink-50">{report.profile.name}</h1>
+              <p className="measure mt-3 text-base text-ink-600 dark:text-ink-400">{report.profile.oneLiner}</p>
+              <p className="measure mt-6 border-l-2 border-ink-900 pl-4 text-base leading-relaxed text-ink-800 dark:border-ink-100 dark:text-ink-200">
                 {report.headline}
               </p>
             </div>
@@ -97,7 +97,7 @@ export default function Report({ params }: { params: { id: string } }) {
               <Dial value={report.overall} />
               <div>
                 <p className={cn("text-h3 font-medium", TONE[tone].text)}>{verdict}</p>
-                <p className="mt-1 text-sm text-stone-500">Overall readiness</p>
+                <p className="mt-1 text-sm text-ink-500">Overall readiness</p>
               </div>
             </div>
           </div>
@@ -117,15 +117,15 @@ export default function Report({ params }: { params: { id: string } }) {
 
         <div className="flex gap-12 pb-24">
           <nav className="no-print sticky top-24 hidden h-fit w-[150px] shrink-0 xl:block" aria-label="Sections">
-            <ul className="space-y-px border-l border-stone-200 dark:border-stone-800">
+            <ul className="space-y-px border-l border-ink-200 dark:border-ink-800">
               {NAV.map(([id, label]) => (
                 <li key={id}>
                   <a href={`#${id}`}
                     className={cn(
                       "-ml-px block border-l py-1.5 pl-3 text-sm transition-colors",
                       active === id
-                        ? "border-l-stone-900 text-stone-900 dark:border-l-stone-100 dark:text-stone-100"
-                        : "border-l-transparent text-stone-400 hover:text-stone-700 dark:hover:text-stone-300"
+                        ? "border-l-ink-900 text-ink-900 dark:border-l-ink-100 dark:text-ink-100"
+                        : "border-l-transparent text-ink-400 hover:text-ink-700 dark:hover:text-ink-300"
                     )}>
                     {label}
                   </a>
@@ -198,12 +198,12 @@ export default function Report({ params }: { params: { id: string } }) {
               <Checklist items={report.checklist} />
             </Section>
 
-            <div className="no-print rounded-lg border border-stone-300 bg-white p-7 dark:border-stone-700 dark:bg-stone-950">
-              <Eyebrow>Next</Eyebrow>
-              <p className="mt-3 text-h2 text-stone-900 dark:text-stone-50">
+            <div className="no-print rounded-lg border border-ink-300 bg-white p-7 dark:border-ink-700 dark:bg-ink-950">
+              <Label>Next</Label>
+              <p className="mt-3 text-h2 text-ink-900 dark:text-ink-50">
                 Now defend it out loud.
               </p>
-              <p className="measure mt-2 text-sm leading-relaxed text-stone-600 dark:text-stone-400">
+              <p className="measure mt-2 text-sm leading-relaxed text-ink-600 dark:text-ink-400">
                 A spoken mock pitch, built from this report. The investor opens by asking you to
                 pitch, then spends the meeting on{" "}
                 {[...report.scores].sort((a, b) => a.score - b.score).slice(0, 3)
@@ -221,7 +221,7 @@ export default function Report({ params }: { params: { id: string } }) {
               </div>
             </div>
 
-            <footer className="border-t border-stone-200 pt-6 text-xs text-stone-400 dark:border-stone-800 dark:text-stone-600">
+            <footer className="border-t border-ink-200 pt-6 text-xs text-ink-400 dark:border-ink-800 dark:text-ink-600">
               Generated {report.createdAt}. Every claim is drawn from your own interview answers.
               Figures you never stated are removed before the report is produced.
             </footer>

@@ -11,10 +11,10 @@ export function AuthLayout({
       </header>
       <div className="flex flex-1 items-center justify-center px-6 pb-24">
         <div className="w-full max-w-[360px]">
-          <h1 className="text-h1 font-medium text-stone-900 dark:text-stone-50">{title}</h1>
-          <p className="mt-2 text-sm text-stone-600 dark:text-stone-400">{subtitle}</p>
+          <h1 className="text-h1 font-medium text-ink-900 dark:text-ink-50">{title}</h1>
+          <p className="mt-2 text-sm text-ink-600 dark:text-ink-400">{subtitle}</p>
           <div className="mt-8">{children}</div>
-          <div className="mt-6 text-sm text-stone-500 dark:text-stone-500">{footer}</div>
+          <div className="mt-6 text-sm text-ink-500 dark:text-ink-500">{footer}</div>
         </div>
       </div>
     </div>
@@ -23,7 +23,7 @@ export function AuthLayout({
 
 export function OAuthButtons() {
   const btn =
-    "flex h-10 w-full items-center justify-center gap-2 rounded border border-stone-300 bg-white text-sm font-medium text-stone-800 transition-colors hover:bg-stone-50 dark:border-stone-700 dark:bg-transparent dark:text-stone-200 dark:hover:bg-stone-900";
+    "flex h-10 w-full items-center justify-center gap-2 rounded border border-ink-300 bg-white text-sm font-medium text-ink-800 transition-colors hover:bg-ink-50 dark:border-ink-700 dark:bg-transparent dark:text-ink-200 dark:hover:bg-ink-900";
   return (
     <div className="space-y-2">
       <button className={btn}>

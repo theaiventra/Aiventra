@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Button, ErrorState, Eyebrow, Logo, ProcessingState } from "@/components/ui";
+import { Button, ErrorState, Label, Logo, ProcessingState } from "@/components/ui";
 import { ApiError, api, loadSession, recordHistory, saveSession } from "@/lib/api";
 import type { Depth } from "@/lib/report-types";
 
@@ -85,11 +85,11 @@ export default function Analyzing() {
           </>
         ) : (
           <>
-            <Eyebrow>{depth === "quick" ? "Quick overview" : "Full analysis"}</Eyebrow>
-            <h1 className="mt-4 text-h1 font-medium text-stone-900 dark:text-stone-50">
+            <Label>{depth === "quick" ? "Quick overview" : "Full analysis"}</Label>
+            <h1 className="mt-4 text-h1 font-medium text-ink-900 dark:text-ink-50">
               Analysing your startup
             </h1>
-            <p className="mt-3 text-base text-stone-600 dark:text-stone-400">
+            <p className="mt-3 text-base text-ink-600 dark:text-ink-400">
               {depth === "quick"
                 ? "A short read, checked against what you actually said."
                 : "Each section is generated separately, then checked against what you actually said."}
@@ -97,7 +97,7 @@ export default function Analyzing() {
             <div className="mt-9">
               <ProcessingState stages={stages} current={step} />
             </div>
-            <p className="mt-9 text-sm text-stone-500 dark:text-stone-500">
+            <p className="mt-9 text-sm text-ink-500 dark:text-ink-500">
               {depth === "quick" ? "Usually about 10 seconds." : "This usually takes 20 to 40 seconds."}
             </p>
           </>

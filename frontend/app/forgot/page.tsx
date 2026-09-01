@@ -23,11 +23,11 @@ export default function Forgot() {
       <AuthLayout
         title="Check your email"
         subtitle={`If an account exists for ${email}, a reset link is on its way.`}
-        footer={<Link href="/login" className="text-stone-900 underline underline-offset-4 dark:text-stone-100">Back to sign in</Link>}
+        footer={<Link href="/login" className="text-ink-900 underline underline-offset-4 dark:text-ink-100">Back to sign in</Link>}
       >
-        <div className="flex items-center gap-3 rounded-lg border border-stone-200 p-4 dark:border-stone-800">
-          <MailCheck size={18} className="text-stone-400" />
-          <p className="text-sm text-stone-600 dark:text-stone-400">The link expires in 30 minutes.</p>
+        <div className="flex items-center gap-3 rounded-lg border border-ink-200 p-4 dark:border-ink-800">
+          <MailCheck size={18} className="text-ink-400" />
+          <p className="text-sm text-ink-600 dark:text-ink-400">The link expires in 30 minutes.</p>
         </div>
       </AuthLayout>
     );
@@ -37,7 +37,7 @@ export default function Forgot() {
     <AuthLayout
       title="Reset password"
       subtitle="We'll email you a link to set a new one."
-      footer={<Link href="/login" className="text-stone-900 underline underline-offset-4 dark:text-stone-100">Back to sign in</Link>}
+      footer={<Link href="/login" className="text-ink-900 underline underline-offset-4 dark:text-ink-100">Back to sign in</Link>}
     >
       <form onSubmit={submit} className="space-y-4">
         <Field label="Email" error={err}>

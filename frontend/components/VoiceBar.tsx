@@ -24,15 +24,15 @@ export function VoiceBar({
 
   if (phase === "speaking") {
     return (
-      <div className="flex items-center gap-3 rounded-lg border border-stone-200 px-3 py-2 dark:border-stone-800">
+      <div className="flex items-center gap-3 rounded-lg border border-ink-200 px-3 py-2 dark:border-ink-800">
         <span className="flex items-end gap-0.5" aria-hidden="true">
           {[0, 1, 2, 3].map((i) => (
-            <span key={i} className="w-0.5 animate-pulse2 rounded-full bg-stone-500"
+            <span key={i} className="w-0.5 animate-pulse2 rounded-full bg-ink-500"
               style={{ height: `${7 + (i % 2) * 5}px`, animationDelay: `${i * 0.12}s` }} />
           ))}
         </span>
-        <p className="flex-1 text-sm text-stone-600 dark:text-stone-400">Speaking…</p>
-        <button onClick={onInterrupt} className="text-xs font-medium text-stone-900 underline underline-offset-4 dark:text-stone-200">
+        <p className="flex-1 text-sm text-ink-600 dark:text-ink-400">Speaking…</p>
+        <button onClick={onInterrupt} className="text-xs font-medium text-ink-900 underline underline-offset-4 dark:text-ink-200">
           Skip
         </button>
       </div>
@@ -41,7 +41,7 @@ export function VoiceBar({
 
   if (phase === "listening") {
     return (
-      <div className="rounded-lg border border-stone-300 px-3 py-2.5 dark:border-stone-700">
+      <div className="rounded-lg border border-ink-300 px-3 py-2.5 dark:border-ink-700">
         <div className="flex items-center gap-2.5">
           <span className="flex h-4 items-center gap-[2px]" aria-hidden="true">
             {[0, 1, 2, 3].map((i) => (
@@ -49,12 +49,12 @@ export function VoiceBar({
                 style={{ height: `${Math.max(3, Math.min(16, 3 + level * 26 * (0.7 + (i % 2) * 0.3)))}px` }} />
             ))}
           </span>
-          <p className="flex-1 text-sm font-medium text-stone-900 dark:text-stone-100">Listening</p>
-          <button onClick={onStopListening} className="text-xs font-medium text-stone-500 underline underline-offset-4 hover:text-stone-900 dark:hover:text-stone-200">
+          <p className="flex-1 text-sm font-medium text-ink-900 dark:text-ink-100">Listening</p>
+          <button onClick={onStopListening} className="text-xs font-medium text-ink-500 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200">
             Done
           </button>
         </div>
-        <p className={cn("mt-1.5 text-sm", transcript ? "text-stone-700 dark:text-stone-300" : "text-stone-400")}>
+        <p className={cn("mt-1.5 text-sm", transcript ? "text-ink-700 dark:text-ink-300" : "text-ink-400")}>
           {transcript || "Start speaking when you're ready."}
         </p>
       </div>
@@ -72,7 +72,7 @@ export function VoiceBar({
           Cancel &amp; edit
         </button>
       </div>
-      <p className="mt-1.5 text-sm text-stone-700 dark:text-stone-300">{transcript}</p>
+      <p className="mt-1.5 text-sm text-ink-700 dark:text-ink-300">{transcript}</p>
     </div>
   );
 }

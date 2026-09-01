@@ -1,14 +1,14 @@
 "use client";
 import { useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import { Button, Divider, Eyebrow, Input, Select, cn } from "@/components/ui";
+import { Button, Divider, Label, Input, Select, cn } from "@/components/ui";
 
 function Row({ title, body, children }: { title: string; body: string; children?: React.ReactNode }) {
   return (
     <div className="grid gap-4 py-6 sm:grid-cols-[240px_1fr]">
       <div>
-        <h3 className="text-h3 text-stone-900 dark:text-stone-100">{title}</h3>
-        <p className="mt-1 text-sm text-stone-500 dark:text-stone-500">{body}</p>
+        <h3 className="text-h3 text-ink-900 dark:text-ink-100">{title}</h3>
+        <p className="mt-1 text-sm text-ink-500 dark:text-ink-500">{body}</p>
       </div>
       <div className="max-w-md">{children}</div>
     </div>
@@ -22,11 +22,11 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
       onClick={() => onChange(!on)}
       className={cn(
         "relative h-5 w-9 rounded-full transition-colors",
-        on ? "bg-stone-900 dark:bg-stone-100" : "bg-stone-300 dark:bg-stone-700"
+        on ? "bg-ink-900 dark:bg-ink-100" : "bg-ink-300 dark:bg-ink-700"
       )}
     >
       <span className={cn(
-        "absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform dark:bg-stone-900",
+        "absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform dark:bg-ink-900",
         on ? "translate-x-[18px]" : "translate-x-0.5"
       )} />
     </button>
@@ -40,13 +40,13 @@ export default function Settings() {
 
   return (
     <AppShell>
-      <h1 className="text-h1 font-medium text-stone-900 dark:text-stone-50">Settings</h1>
-      <p className="mt-1.5 text-sm text-stone-600 dark:text-stone-400">Account, interview behaviour and your data.</p>
+      <h1 className="text-h1 font-medium text-ink-900 dark:text-ink-50">Settings</h1>
+      <p className="mt-1.5 text-sm text-ink-600 dark:text-ink-400">Account, interview behaviour and your data.</p>
 
       <div className="mt-10">
-        <Eyebrow>Account</Eyebrow>
+        <Label>Account</Label>
         <Divider className="mt-3" />
-        <div className="divide-y divide-stone-200 dark:divide-stone-800">
+        <div className="divide-y divide-ink-200 dark:divide-ink-800">
           <Row title="Email" body="Used to sign in and to send your reports.">
             <Input defaultValue="nehaiitd@gmail.com" type="email" />
           </Row>
@@ -57,9 +57,9 @@ export default function Settings() {
       </div>
 
       <div className="mt-12">
-        <Eyebrow>Interview</Eyebrow>
+        <Label>Interview</Label>
         <Divider className="mt-3" />
-        <div className="divide-y divide-stone-200 dark:divide-stone-800">
+        <div className="divide-y divide-ink-200 dark:divide-ink-800">
           <Row title="Default interviewer" body="Sets tone and how hard it pushes.">
             <Select defaultValue="seed_vc">
               <option value="seed_vc">Seed VC — blunt, wants numbers</option>
@@ -70,24 +70,24 @@ export default function Settings() {
           <Row title="Voice mode" body="Questions read aloud, answers spoken. Chrome and Edge only.">
             <div className="flex items-center gap-3">
               <Toggle on={voice} onChange={setVoice} label="Voice mode" />
-              <span className="text-sm text-stone-600 dark:text-stone-400">{voice ? "On" : "Off"}</span>
+              <span className="text-sm text-ink-600 dark:text-ink-400">{voice ? "On" : "Off"}</span>
             </div>
           </Row>
           <Row title="Auto-send after speaking" body="Sends three seconds after you stop, unless you cancel.">
             <div className="flex items-center gap-3">
               <Toggle on={autoSend} onChange={setAutoSend} label="Auto-send" />
-              <span className="text-sm text-stone-600 dark:text-stone-400">{autoSend ? "On" : "Off"}</span>
+              <span className="text-sm text-ink-600 dark:text-ink-400">{autoSend ? "On" : "Off"}</span>
             </div>
           </Row>
         </div>
       </div>
 
       <div className="mt-12">
-        <Eyebrow>Data</Eyebrow>
+        <Label>Data</Label>
         <Divider className="mt-3" />
-        <div className="divide-y divide-stone-200 dark:divide-stone-800">
+        <div className="divide-y divide-ink-200 dark:divide-ink-800">
           <Row title="Where your answers go" body="Interview text is sent to the configured model provider to generate questions and analysis. Nothing is stored on our servers.">
-            <p className="rounded-lg border border-stone-200 p-3 text-sm text-stone-600 dark:border-stone-800 dark:text-stone-400">
+            <p className="rounded-lg border border-ink-200 p-3 text-sm text-ink-600 dark:border-ink-800 dark:text-ink-400">
               On a free model tier, providers may use submitted content to improve their products.
               Move to a paid tier before entering anything confidential.
             </p>

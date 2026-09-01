@@ -3,7 +3,7 @@ import { ArrowRight, Check, Clock, Mic, MessageSquareQuote } from "lucide-react"
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Divider, Eyebrow, Field, Input, Logo, Select, Textarea, cn } from "@/components/ui";
+import { Button, Divider, Label, Field, Input, Logo, Select, Textarea, cn } from "@/components/ui";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { saveSession } from "@/lib/api";
 import { DEMO_PROFILE } from "@/lib/mock-data";
@@ -47,22 +47,22 @@ export default function Onboarding() {
       </header>
 
       <div className="mx-auto max-w-[560px] px-6 pb-24 pt-6">
-        <Eyebrow>Step 1 of 2</Eyebrow>
-        <h1 className="mt-4 text-h1 font-medium text-stone-900 dark:text-stone-50">
+        <Label>Step 1 of 2</Label>
+        <h1 className="mt-4 text-h1 font-medium text-ink-900 dark:text-ink-50">
           Tell me about your startup
         </h1>
-        <p className="mt-3 text-base text-stone-600 dark:text-stone-400">
+        <p className="mt-3 text-base text-ink-600 dark:text-ink-400">
           Three things, then we start. Everything else comes out in the interview.
         </p>
 
-        <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-stone-500 dark:text-stone-500">
+        <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-500 dark:text-ink-500">
           <span className="inline-flex items-center gap-1.5"><MessageSquareQuote size={14} /> It will push back</span>
           <span className="inline-flex items-center gap-1.5"><Mic size={14} /> Spoken or typed</span>
         </div>
 
         <Divider className="my-8" />
 
-        <Eyebrow>How deep should it go?</Eyebrow>
+        <Label>How deep should it go?</Label>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {([
             { key: "quick" as Depth, title: "Quick overview", time: "5 minutes",
@@ -80,22 +80,22 @@ export default function Onboarding() {
                 className={cn(
                   "rounded-lg border p-4 text-left transition-colors",
                   on
-                    ? "border-stone-900 bg-white dark:border-stone-100 dark:bg-stone-950"
-                    : "border-stone-200 hover:border-stone-400 dark:border-stone-800 dark:hover:border-stone-600"
+                    ? "border-ink-900 bg-white dark:border-ink-100 dark:bg-ink-950"
+                    : "border-ink-200 hover:border-ink-400 dark:border-ink-800 dark:hover:border-ink-600"
                 )}
               >
                 <span className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-stone-900 dark:text-stone-50">{opt.title}</span>
+                  <span className="text-sm font-medium text-ink-900 dark:text-ink-50">{opt.title}</span>
                   {on && (
-                    <span className="grid h-4 w-4 place-items-center rounded-full bg-stone-900 dark:bg-stone-100">
-                      <Check size={10} strokeWidth={3} className="text-white dark:text-stone-900" />
+                    <span className="grid h-4 w-4 place-items-center rounded-full bg-ink-900 dark:bg-ink-100">
+                      <Check size={10} strokeWidth={3} className="text-white dark:text-ink-900" />
                     </span>
                   )}
                 </span>
-                <span className="mt-1 flex items-center gap-1.5 text-xs text-stone-500">
+                <span className="mt-1 flex items-center gap-1.5 text-xs text-ink-500">
                   <Clock size={11} /> {opt.time} · {opt.qs}
                 </span>
-                <span className="mt-2 block text-sm leading-relaxed text-stone-600 dark:text-stone-400">
+                <span className="mt-2 block text-sm leading-relaxed text-ink-600 dark:text-ink-400">
                   {opt.body}
                 </span>
               </button>
@@ -137,7 +137,7 @@ export default function Onboarding() {
 
           <div className="flex items-center justify-between">
             <button type="button" onClick={() => { setForm(DEMO_PROFILE); setErrors({}); }}
-              className="text-sm text-stone-500 underline underline-offset-4 hover:text-stone-900 dark:hover:text-stone-200">
+              className="text-sm text-ink-500 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200">
               Fill with demo data
             </button>
             <Button type="submit" size="lg" loading={loading} icon={<ArrowRight size={15} />}>
