@@ -1,10 +1,11 @@
 "use client";
-import { Check, CheckCircle2, Copy, Download, Share2 } from "lucide-react";
+import { Check, CheckCircle2, Copy, Download, Globe, Info, Link as LinkIcon, Share2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import type {
-  BusinessModel, CategoryScore, ChecklistItem, Competitor, FullReport, GoToMarket,
+  BusinessModel, CategoryScore, ChecklistItem, Competitor, CompetitiveIntelligence,
+  FullReport, GoToMarket,
   InvestorPerspective, InvestorQuestion, MarketCard, ProblemValidation, Risk,
-  RoadmapItem, Swot,
+  RoadmapItem, Source, Swot,
 } from "@/lib/report-types";
 import { Button, ConfidenceMeter, Index, Label, Progress, TONE, cn, toneForScore } from "@/components/ui";
 import { CountUp, Stagger, StaggerItem } from "@/components/motion";
@@ -156,37 +157,228 @@ export function Market({ cards }: { cards: MarketCard[] }) {
 }
 
 /* ---------- competition ---------- */
-export function Competition({ rows }: { rows: Competitor[] }) {
-  const TYPE = { direct: "Direct", indirect: "Indirect", substitute: "Substitute" } as const;
+const TYPE_LABEL = {
+  direct: "Does the same thing",
+  indirect: "Solves it differently",
+  substitute: "What they use instead",
+} as const;
+
+function Sources({ items }: { items?: Source[] }) {
+  if (!items?.length) return null;
   return (
-    <div className="-mx-6 overflow-x-auto px-6">
-      <table className="w-full min-w-[820px] border-collapse text-left text-sm">
-        <thead>
-          <tr className="border-b border-ink-300 dark:border-ink-700">
-            {["Competitor", "Position", "Strengths", "Weaknesses", "Your edge", "Opportunity"].map((h) => (
-              <th key={h} className="pb-2.5 pr-6 text-micro font-semibold uppercase text-ink-400">{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-ink-200 dark:divide-ink-800">
-          {rows.map((c) => (
-            <tr key={c.name} className="align-top">
-              <td className="py-4 pr-6">
-                <p className="font-medium text-ink-900 dark:text-ink-100">{c.name}</p>
-                <p className="mt-1 text-xs text-ink-400">{TYPE[c.type]}</p>
-                <span className={cn("mt-1.5 inline-block rounded-full px-2 py-0.5 text-xs font-medium", SEVERITY[c.threat].soft)}>
-                  {SEVERITY[c.threat].label}
-                </span>
-              </td>
-              <td className="py-4 pr-6 text-ink-600 dark:text-ink-400">{c.position}</td>
-              <td className="py-4 pr-6 text-ink-600 dark:text-ink-400">{c.strengths}</td>
-              <td className="py-4 pr-6 text-ink-600 dark:text-ink-400">{c.weaknesses}</td>
-              <td className="py-4 pr-6 font-medium text-ink-800 dark:text-ink-200">{c.differentiation}</td>
-              <td className="py-4 text-ink-600 dark:text-ink-400">{c.opportunity}</td>
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      {items.map((s, i) => (
+        <a key={s.url + i} href={s.url} target="_blank" rel="noopener noreferrer"
+          title={s.title || s.url}
+          className="inline-flex items-center gap-1 rounded border border-ink-200 px-1.5 py-0.5 text-xs
+                     text-ink-500 transition hover:border-ink-400 hover:text-ink-800
+                     dark:border-ink-800 dark:text-ink-500 dark:hover:text-ink-200">
+          <LinkIcon size={10} />
+          {(() => { try { return new URL(s.url).hostname.replace(/^www\./, ""); } catch { return "source"; } })()}
+        </a>
+      ))}
+    </div>
+  );
+}
+
+export function Competition({ rows, intel }: { rows: Competitor[]; intel?: CompetitiveIntelligence }) {
+  const researched = intel?.researched ?? false;
+  return (
+    <div className="space-y-7">
+      {intel?.summary && (
+        <p className="measure text-sm leading-relaxed text-ink-600 dark:text-ink-300">{intel.summary}</p>
+      )}
+
+      {/* Being honest about where this came from is the whole point. */}
+      <div className={cn(
+        "flex items-start gap-2.5 rounded-md border px-3.5 py-2.5 text-xs leading-relaxed",
+        researched
+          ? "border-emerald-600/25 bg-emerald-600/[0.04] text-ink-600 dark:text-ink-300"
+          : "border-amber-600/30 bg-amber-600/[0.05] text-ink-600 dark:text-ink-300"
+      )}>
+        {researched ? <Globe size={13} className="mt-0.5 shrink-0 text-emerald-600" />
+                    : <Info size={13} className="mt-0.5 shrink-0 text-amber-600" />}
+        <span>
+          {researched
+            ? <>Names marked <strong className="font-medium">Checked</strong> were found on the web and link to
+               the page they came from. Names without it come from the model&apos;s general knowledge, so verify
+               those yourself before quoting them.</>
+            : <>Web research is off, so this list comes from the model&apos;s general knowledge rather than pages
+               we looked up. Treat it as a starting point: search each name and check its pricing yourself.</>}
+        </span>
+      </div>
+
+      <div className="-mx-6 overflow-x-auto px-6">
+        <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+          <thead>
+            <tr className="border-b border-ink-300 dark:border-ink-700">
+              {["Who", "What they do", "Price", "Where they are weak", "Your edge"].map((h) => (
+                <th key={h} className="pb-2.5 pr-6 text-micro font-semibold uppercase text-ink-400">{h}</th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-ink-200 dark:divide-ink-800">
+            {rows.map((c) => (
+              <tr key={c.name} className="align-top">
+                <td className="py-4 pr-6">
+                  <p className="font-medium text-ink-900 dark:text-ink-100">{c.name}</p>
+                  <p className="mt-1 text-xs text-ink-400">{TYPE_LABEL[c.type]}</p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <span className={cn("inline-block rounded-full px-2 py-0.5 text-xs font-medium", SEVERITY[c.threat].soft)}>
+                      {SEVERITY[c.threat].label}
+                    </span>
+                    {c.verified && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/10 px-2 py-0.5
+                                       text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle2 size={10} /> Checked
+                      </span>
+                    )}
+                  </div>
+                  <Sources items={c.sources} />
+                </td>
+                <td className="py-4 pr-6 text-ink-600 dark:text-ink-400">
+                  {c.whatItDoes || c.position}
+                  {c.targetCustomer && (
+                    <p className="mt-1 text-xs text-ink-400">For: {c.targetCustomer}</p>
+                  )}
+                </td>
+                <td className="py-4 pr-6 tabular-nums text-ink-600 dark:text-ink-400">
+                  {c.pricing || <span className="text-ink-400">Not found</span>}
+                </td>
+                <td className="py-4 pr-6 text-ink-600 dark:text-ink-400">
+                  {c.weaknesses || <span className="text-ink-400">Nothing found</span>}
+                </td>
+                <td className="py-4 font-medium text-ink-800 dark:text-ink-200">
+                  {c.differentiation || c.opportunity}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- where you can win ---------- */
+const DIFFICULTY = {
+  low: { label: "Easy to do", cls: "text-emerald-700 dark:text-emerald-400" },
+  medium: { label: "Some work", cls: "text-amber-700 dark:text-amber-400" },
+  high: { label: "Hard", cls: "text-rose-700 dark:text-rose-400" },
+} as const;
+const IMPACT = { high: "Big difference", medium: "Some difference", low: "Small difference" } as const;
+
+export function Edge({ data }: { data: CompetitiveIntelligence }) {
+  const empty = !data.gaps.length && !data.differentiation.length && !data.positioning;
+  if (empty) {
+    return (
+      <p className="measure text-sm leading-relaxed text-ink-600 dark:text-ink-300">
+        Not enough was said about the competition to work this out. Name two or three products a
+        customer could use instead of yours, and run the interview again.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-12">
+      {data.positioning && (
+        <div className="rounded-lg border border-ink-300 bg-white p-6 dark:border-ink-700 dark:bg-ink-950">
+          <Label>The line to use</Label>
+          <p className="measure mt-3 text-h2 leading-snug text-ink-900 dark:text-ink-50">
+            &ldquo;{data.positioning}&rdquo;
+          </p>
+          <p className="mt-2 text-xs text-ink-400">
+            Say this when someone asks why you and not the obvious alternative.
+          </p>
+        </div>
+      )}
+
+      {!!data.gaps.length && (
+        <div>
+          <Label>What the market is not doing</Label>
+          <Stagger className="mt-4 grid gap-x-8 gap-y-7 md:grid-cols-2" gap={0.06}>
+            {data.gaps.map((g) => (
+              <StaggerItem key={g.gap}>
+                <div className="flex items-baseline gap-2">
+                  <p className="font-medium text-ink-900 dark:text-ink-100">{g.gap}</p>
+                  <span className={cn(
+                    "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
+                    g.confidence === "observed"
+                      ? "bg-emerald-600/10 text-emerald-700 dark:text-emerald-400"
+                      : "bg-ink-100 text-ink-500 dark:bg-ink-900 dark:text-ink-400"
+                  )}>
+                    {g.confidence === "observed" ? "Seen in the research" : "Our reading"}
+                  </span>
+                </div>
+                {g.evidence && (
+                  <p className="mt-1.5 text-sm leading-relaxed text-ink-600 dark:text-ink-400">{g.evidence}</p>
+                )}
+                {g.opportunity && (
+                  <p className="mt-1.5 text-sm leading-relaxed text-ink-800 dark:text-ink-200">{g.opportunity}</p>
+                )}
+              </StaggerItem>
+            ))}
+          </Stagger>
+        </div>
+      )}
+
+      {!!data.differentiation.length && (
+        <div>
+          <Label>Ways you could stand out</Label>
+          <div className="mt-4 divide-y divide-ink-200 dark:divide-ink-800">
+            {data.differentiation.map((d, i) => (
+              <div key={d.area + i} className="py-6 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <div className="flex items-baseline gap-3">
+                    <Index n={i + 1} />
+                    <p className="font-medium text-ink-900 dark:text-ink-100">{d.area}</p>
+                  </div>
+                  <p className="text-xs text-ink-400">
+                    <span className={DIFFICULTY[d.difficulty].cls}>{DIFFICULTY[d.difficulty].label}</span>
+                    {" · "}{IMPACT[d.impact]}
+                  </p>
+                </div>
+                <dl className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+                  {d.marketDoesToday && (
+                    <div>
+                      <dt className="text-micro font-semibold uppercase text-ink-400">Everyone else</dt>
+                      <dd className="mt-1 text-sm leading-relaxed text-ink-600 dark:text-ink-400">{d.marketDoesToday}</dd>
+                    </div>
+                  )}
+                  {d.yourOpportunity && (
+                    <div>
+                      <dt className="text-micro font-semibold uppercase text-ink-400">You could</dt>
+                      <dd className="mt-1 text-sm leading-relaxed text-ink-800 dark:text-ink-200">{d.yourOpportunity}</dd>
+                    </div>
+                  )}
+                </dl>
+                {d.howToDoIt && (
+                  <p className="measure mt-3 text-sm leading-relaxed text-ink-600 dark:text-ink-300">
+                    <span className="text-ink-400">How: </span>{d.howToDoIt}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!!data.doNotCopy.length && (
+        <div>
+          <Label>Do not copy these</Label>
+          <ul className={cn(list, "mt-4")}>
+            {data.doNotCopy.map((x) => (
+              <li key={x} className={bullet}><Dot className="bg-rose-600" />{x}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {!!data.sources.length && (
+        <div>
+          <Label>Pages this came from</Label>
+          <Sources items={data.sources} />
+        </div>
+      )}
     </div>
   );
 }

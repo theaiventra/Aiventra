@@ -12,20 +12,22 @@ from datetime import datetime, timezone
 
 from .models import (
     Alternative, BusinessModelBlock, CategoryScore, Channel, ChecklistItem,
-    Competitor, ExecutiveSummary, GoToMarket, InvestorPerspective,
+    Competitor, CompetitiveIntelligence, ExecutiveSummary, GoToMarket, InvestorPerspective,
     InvestorQuestion, MarketCard, Milestone, ProblemValidation, Report, Risk,
     RoadmapItem, StartupProfile, Swot, ToneBlock, Turn,
 )
+from . import competitors
 from .model_client import complete_json
 from .verify import strip_unsupported_claims, transcript_text
 
 log = logging.getLogger("aiventra.analyst")
 
+# Labels are what the founder reads; keys are what the code uses. Keep the keys.
 CATEGORIES = [
-    ("problem", "Problem validation"), ("market", "Market"),
-    ("competition", "Competition"), ("model", "Business model"),
-    ("gtm", "Go-to-market"), ("product", "Product"),
-    ("team", "Team"), ("readiness", "Investment readiness"),
+    ("problem", "The problem"), ("market", "Market"),
+    ("competition", "Competition"), ("model", "Making money"),
+    ("gtm", "Reaching customers"), ("product", "Product"),
+    ("team", "Team"), ("readiness", "Ready for investors"),
 ]
 
 MARKET_CARDS = [
@@ -37,7 +39,16 @@ SYSTEM = """You are a rigorous startup analyst writing for a founder who asked f
 
 Absolute rules:
 - Use ONLY what the founder said in the transcript. Never invent traction, revenue, user counts or dates.
-- If something was not provided, say so plainly. "No evidence was given" is a valid and useful finding.
+- NEVER write "not enough information", "insufficient information", "unable to assess" or any
+  variation. Those sentences waste the founder's time and are never acceptable output.
+- Where the founder did not have a figure, do not stop. Say what IS known from their answers,
+  state the limitation plainly in one clause, and give the specific next step that would close
+  the gap. For example: "The target audience is college students in India. No market-size
+  research has been done yet, so the opportunity cannot be sized with confidence — counting the
+  colleges in two nearby cities would be a cheap first estimate."
+- Separate clearly what the founder told you from what you are inferring or recommending.
+- Every section must end up useful. A well-reasoned qualitative observation with a
+  recommendation is a good section; a blank one is not.
 - Where they honestly conceded they do not know, treat that as integrity, and say what would resolve it.
 - Be specific and unsentimental. No cheerleading, no hedging, no filler.
 - British English. No em dashes.
@@ -155,6 +166,25 @@ async def _investor(ctx: str) -> dict:
                     ctx, 4000)
 
 
+def _provisional(label: str) -> str:
+    """Used only if the model returns nothing for a score. Never a dead end."""
+    return (
+        f"This did not come up in enough detail to score confidently, so treat it as provisional. "
+        f"Being ready to talk about {label.lower()} is worth an hour before your next conversation."
+    )
+
+
+def _headline_from(profile: StartupProfile) -> str:
+    """A useful summary built from the profile when the model returns nothing."""
+    who = profile.targetCustomer or "the customers you described"
+    return (
+        f"{profile.name} is {profile.oneLiner.rstrip('.')}, aimed at {who}. "
+        "The conversation was short, so this read is based on a limited picture — the fastest way "
+        "to sharpen it is to speak to a handful of the people you are building for and record "
+        "what they actually say."
+    )
+
+
 def _clamp(v, default=5.0) -> float:
     try:
         return round(max(0.0, min(10.0, float(v))), 1)
@@ -170,10 +200,20 @@ TONES = ("good", "caution", "risk")
 SEVS = ("critical", "high", "medium", "low")
 
 
+async def _competitive(profile: StartupProfile, transcript: list[Turn]):
+    """Never let a research failure lose the whole report."""
+    try:
+        return await competitors.build(profile, transcript)
+    except Exception as e:
+        log.warning("competitive intelligence failed: %s", e)
+        return CompetitiveIntelligence()
+
+
 async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Report:
     ctx = _ctx(profile, transcript)
-    scores_d, pm_d, cmg_d, rs_d, inv_d = await asyncio.gather(
-        _scores(ctx), _problem_market(ctx), _comp_model_gtm(ctx), _risks_swot(ctx), _investor(ctx)
+    scores_d, pm_d, cmg_d, rs_d, inv_d, competitive = await asyncio.gather(
+        _scores(ctx), _problem_market(ctx), _comp_model_gtm(ctx), _risks_swot(ctx),
+        _investor(ctx), _competitive(profile, transcript),
     )
 
     said = transcript_text(transcript)
@@ -190,7 +230,7 @@ async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Repor
         CategoryScore(
             key=k, label=lbl,
             score=_clamp(raw_scores.get(k, {}).get("score")),
-            reason=c(raw_scores.get(k, {}).get("reason")) or "Not enough was said to judge this.",
+            reason=c(raw_scores.get(k, {}).get("reason")) or _provisional(lbl),
             confidence=_pick(raw_scores.get(k, {}).get("confidence"), ("high", "medium", "low"), "medium"),
             detail=c(raw_scores.get(k, {}).get("detail")),
             evidence=str(raw_scores.get(k, {}).get("evidence", ""))[:80],
@@ -229,7 +269,7 @@ async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Repor
         for k, lbl in MARKET_CARDS
     ]
 
-    competitors = [
+    comp_list = [
         Competitor(
             name=str(x.get("name", ""))[:60] or "Competitor",
             type=_pick(x.get("type"), ("direct", "indirect", "substitute"), "direct"),
@@ -238,6 +278,22 @@ async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Repor
             opportunity=c(x.get("opportunity")), threat=_pick(x.get("threat"), SEVS, "medium"),
         ) for x in (cmg_d.get("competitors") or [])[:6] if isinstance(x, dict)
     ]
+
+    # Researched competitors are strictly better evidence than recalled ones, so
+    # they win the headline section. The recalled list stays as the fallback.
+    if competitive.competitors:
+        by_name = {c.name.lower(): c for c in comp_list}
+        merged = []
+        for r in competitive.competitors:
+            old = by_name.get(r.name.lower())
+            merged.append(r.model_copy(update={
+                "differentiation": r.differentiation or (old.differentiation if old else ""),
+                "opportunity": r.opportunity or (old.opportunity if old else ""),
+                "position": r.position or (old.position if old else ""),
+            }))
+        seen_r = {c.name.lower() for c in merged}
+        merged += [c for c in comp_list if c.name.lower() not in seen_r]
+        comp_list = merged[:8]
 
     bm = cmg_d.get("businessModel") or {}
     business = BusinessModelBlock(
@@ -311,9 +367,9 @@ async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Repor
     return Report(
         id=secrets.token_urlsafe(9), profile=profile, founder=profile.team or "",
         createdAt=datetime.now(timezone.utc).strftime("%d %B %Y"),
-        overall=overall, headline=c(scores_d.get("headline")) or "Not enough was established to summarise.",
+        overall=overall, headline=c(scores_d.get("headline")) or _headline_from(profile),
         scores=scores, executive=executive, problem=problem, market=market,
-        competitors=competitors, businessModel=business, gtm=gtm, risks=risks,
+        competitors=comp_list, competitive=competitive, businessModel=business, gtm=gtm, risks=risks,
         swot=swot, investor=investor, questions=questions, roadmap=roadmap, checklist=checklist,
     )
 
@@ -321,16 +377,22 @@ async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Repor
 # ---------------- quick overview ----------------
 
 QUICK_CATEGORIES = [
-    ("problem", "Problem"), ("customer", "Customer"), ("competition", "Competition"),
-    ("model", "Business model"), ("readiness", "Readiness"),
+    ("problem", "The problem"), ("customer", "Who it is for"), ("competition", "Competition"),
+    ("model", "Making money"), ("readiness", "Ready for investors"),
 ]
 
 QUICK_SYSTEM = """You are a seed investor writing a short, honest read on a business after a
-brief conversation. Six questions, so be appropriately humble about what you can conclude.
+brief conversation. It was only a handful of questions, so be appropriately humble about what
+you can conclude — but always be USEFUL.
 
 Rules:
 - Use ONLY what the founder said. Never invent traction, revenue or dates.
-- Say plainly where there was not enough information. That is a finding, not a failure.
+- NEVER write "not enough information", "insufficient", "unable to assess", or anything like it.
+  If a figure is missing, say what is known, name the gap in one clause, and give the concrete
+  next step that would close it.
+- Example of the required style: "The target customers are college students. No market-size
+  research has been done yet, so this cannot be sized precisely — counting the colleges in one
+  city would be a quick first estimate."
 - Be specific and unsentimental. No cheerleading.
 - British English. No em dashes.
 Output ONLY a valid JSON object. No prose, no code fences."""
@@ -371,7 +433,7 @@ Return JSON:
         QuickScore(
             key=k, label=lbl,
             score=_clamp(raw.get(k, {}).get("score")),
-            note=c(raw.get(k, {}).get("note")) or "Not enough was said to judge this.",
+            note=c(raw.get(k, {}).get("note")) or _provisional(lbl),
         ) for k, lbl in QUICK_CATEGORIES
     ]
     overall = _clamp(data.get("overall"), default=round(sum(s.score for s in scores) / len(scores), 1))
@@ -381,8 +443,8 @@ Return JSON:
         profile=profile,
         createdAt=datetime.now(timezone.utc).strftime("%d %B %Y"),
         overall=overall,
-        verdict=str(data.get("verdict", ""))[:80] or "Not enough established to judge.",
-        summary=c(data.get("summary")) or "Not enough was established in the conversation to summarise.",
+        verdict=str(data.get("verdict", ""))[:80] or "Early, and worth testing further",
+        summary=c(data.get("summary")) or _headline_from(profile),
         scores=scores,
         strengths=clean_list(data.get("strengths"), 3),
         weaknesses=clean_list(data.get("weaknesses"), 3),

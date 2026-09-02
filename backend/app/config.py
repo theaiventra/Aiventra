@@ -8,6 +8,15 @@ load_dotenv()
 class Settings:
     anthropic_key: str = os.getenv("ANTHROPIC_API_KEY", "").strip()
     gemini_key: str = os.getenv("GEMINI_API_KEY", "").strip()
+
+    # Web research. Optional — without one, competitor findings are clearly
+    # labelled as unverified rather than presented as fact.
+    tavily_key: str = os.getenv("TAVILY_API_KEY", "").strip()
+    brave_key: str = os.getenv("BRAVE_API_KEY", "").strip()
+    serper_key: str = os.getenv("SERPER_API_KEY", "").strip()
+    search_chain: list[str] = [
+        p.strip() for p in os.getenv("SEARCH_CHAIN", "tavily,brave,serper").split(",") if p.strip()
+    ]
     env: str = os.getenv("ENV", "development")
 
     model_chain: list[str] = [

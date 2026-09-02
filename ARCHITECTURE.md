@@ -269,6 +269,44 @@ A number can only enter the report if the founder said it. This is a real differ
 against a free chatbot, which will cheerfully invent a flattering summary — and it's the one
 piece of ResumeForge worth carrying forward unchanged.
 
+### 6b. Competitor research — the second kind of evidence
+
+The transcript gate has a hole: facts about *other* companies are never in the founder's
+transcript, so the gate would strip every one of them. Competitor claims therefore run through a
+separate pipeline with a separate rule.
+
+```
+founder interview
+      ↓
+extract search terms                      app/competitors.py::_search_terms
+      ↓
+search the web, concurrently               app/research.py::search_many
+      ↓
+identify direct / indirect / substitute    grounded in numbered results only
+      ↓
+extract what they do, price, audience      each with the result number it came from
+      ↓
+strengths and weaknesses
+      ↓
+gap analysis  ‖  differentiation engine    two concurrent calls
+```
+
+**The rule:** a competitor fact is only stated as fact if it traces to a page that was actually
+fetched. Concretely, in `competitors.py`:
+
+- the model is required to cite the numbered search result behind each competitor
+- citations are resolved back to real `SearchResult` URLs; uncited ones resolve to nothing
+- `verified = bool(sources)` — and **pricing is dropped entirely when `sources` is empty**,
+  because a wrong price quoted at a founder in a meeting is the worst failure this section has
+- with no search key at all, `researched = False` and the whole block is labelled in the UI and
+  the PDF as coming from the model's general knowledge
+
+`research.py` is provider-agnostic (Tavily → Brave → Serper) and returns `[]` rather than
+raising, so a dead search provider costs you the competitor section, never the report.
+
+The same honesty principle as the transcript gate, applied to a different source of truth: the
+founder's own words for their business, a fetched page for anyone else's.
+
 ---
 
 ## 7. API surface

@@ -39,6 +39,11 @@ export interface MarketCard {
   metric?: string;
 }
 
+export interface Source {
+  title: string;
+  url: string;
+}
+
 export interface Competitor {
   name: string;
   type: "direct" | "indirect" | "substitute";
@@ -48,6 +53,40 @@ export interface Competitor {
   differentiation: string;
   opportunity: string;
   threat: Severity;
+  whatItDoes?: string;
+  targetCustomer?: string;
+  pricing?: string;
+  valueProp?: string;
+  sources?: Source[];
+  /** True only when a claim here traces to a page we actually fetched. */
+  verified?: boolean;
+}
+
+export interface MarketGap {
+  gap: string;
+  evidence: string;
+  opportunity: string;
+  confidence: "observed" | "inferred";
+}
+
+export interface DifferentiationPlay {
+  area: string;
+  marketDoesToday: string;
+  yourOpportunity: string;
+  howToDoIt: string;
+  difficulty: "low" | "medium" | "high";
+  impact: "high" | "medium" | "low";
+}
+
+export interface CompetitiveIntelligence {
+  researched: boolean;
+  summary: string;
+  competitors: Competitor[];
+  gaps: MarketGap[];
+  differentiation: DifferentiationPlay[];
+  positioning: string;
+  doNotCopy: string[];
+  sources: Source[];
 }
 
 export interface BusinessModel {
@@ -134,6 +173,7 @@ export interface FullReport {
   problem: ProblemValidation;
   market: MarketCard[];
   competitors: Competitor[];
+  competitive?: CompetitiveIntelligence;
   businessModel: BusinessModel;
   gtm: GoToMarket;
   risks: Risk[];

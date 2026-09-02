@@ -24,7 +24,7 @@ requires_weasyprint = pytest.mark.skipif(
     reason="WeasyPrint not loadable here (GTK runtime missing). PDF export still works on Render.",
 )
 
-from app import analyst, evaluator, investor, pitch, questioner
+from app import analyst, competitors, evaluator, investor, pitch, questioner
 from app.main import app
 
 client = TestClient(app)
@@ -35,6 +35,16 @@ PROFILE = {
     "industry": "B2B SaaS", "stage": "idea",
     "targetCustomer": "Pre-seed founders", "team": "Solo", "country": "India",
 }
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    """The limiter keeps per-IP state in memory, and every test shares one IP.
+    Without this the suite trips its own rate limit and later tests fail oddly."""
+    from app import main
+    main._HITS.clear()
+    yield
+    main._HITS.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -124,6 +134,34 @@ def stub_models(monkeypatch):
         }
     monkeypatch.setattr(analyst, "complete_json", fake_analyst_json)
 
+    # The competitor pipeline talks to the web and to its own model call. Stub both,
+    # so report tests exercise the report and not the network.
+    async def fake_competitor_json(prompt, **k):
+        if "web search queries" in prompt:
+            return {"queries": ["ai pitch feedback tool"]}
+        if "Identify up to" in prompt:
+            return {"summary": "Crowded at the free end.", "competitors": [
+                {"name": "Yoodli", "type": "direct", "whatItDoes": "AI speech coach",
+                 "pricing": "$8/mo", "weaknesses": "Coaches delivery only",
+                 "threat": "high", "citations": [1]}]}
+        if "underserved" in prompt:
+            return {"gaps": [{"gap": "Nothing grades substance", "evidence": "All results coach delivery.",
+                              "opportunity": "Grade the business.", "confidence": "observed"}]}
+        return {"differentiation": [{"area": "Pricing", "marketDoesToday": "$8-20/mo",
+                                     "yourOpportunity": "Charge per report", "howToDoIt": "Tie it to a deadline.",
+                                     "difficulty": "low", "impact": "high"}],
+                "positioning": "The one that refuses your first answer.",
+                "doNotCopy": ["Deck generation"]}
+    monkeypatch.setattr(competitors, "complete_json", fake_competitor_json)
+
+    class _R:
+        def __init__(self, t, u): self.title, self.url, self.snippet = t, u, ""
+
+    async def fake_search_many(queries, n=5):
+        return [_R("Yoodli pricing", "https://yoodli.ai/pricing")]
+    monkeypatch.setattr(competitors, "search_many", fake_search_many)
+    monkeypatch.setattr(competitors, "has_search", lambda: True)
+
     async def fake_investor(*a, **k):
         return "Your competition score is 3.8. Why would anyone pay you instead of using ChatGPT?"
     monkeypatch.setattr(investor, "complete", fake_investor)
@@ -174,7 +212,7 @@ def test_start_returns_first_question_and_full_checklist():
     body = r.json()
     assert body["reply"]["role"] == "ai"
     assert body["reply"]["area"] == "problem_evidence"
-    assert len(body["checklist"]) == 8
+    assert len(body["checklist"]) == 9
 
 
 def test_vague_answer_produces_a_follow_up_on_the_same_area():
@@ -345,9 +383,9 @@ def test_quick_start_returns_six_areas():
     assert len(r.json()["checklist"]) == 6
 
 
-def test_full_start_still_returns_eight():
+def test_full_start_returns_every_area():
     r = client.post("/api/interview/start", json={"profile": PROFILE, "depth": "full"})
-    assert len(r.json()["checklist"]) == 8
+    assert len(r.json()["checklist"]) == 9
 
 
 def test_quick_report_has_the_compact_shape():
@@ -374,3 +412,355 @@ def test_quick_report_strips_fabricated_numbers_too():
 def test_quick_report_rejects_empty_transcript():
     r = client.post("/api/report/quick", json={"profile": PROFILE, "transcript": []})
     assert r.status_code == 422
+
+
+# ---------------- question quality ----------------
+
+def test_every_question_carries_a_hint():
+    r = client.post("/api/interview/start", json={"profile": PROFILE}).json()
+    assert r["reply"]["hint"], "questions should ship with guidance on what answer helps"
+
+
+def test_no_question_uses_demanding_language():
+    """The wording should guide, not demand. Regression guard on tone."""
+    from app.questioner import FALLBACK
+    banned = ["give me", "prove", "why would anyone", "you must", "justify"]
+    for area, q in FALLBACK.items():
+        low = q.lower()
+        for phrase in banned:
+            assert phrase not in low, f"{area.value} question uses '{phrase}': {q}"
+
+
+def test_every_fallback_question_says_what_answer_is_expected():
+    """Each question must be answerable without asking us what we meant.
+
+    A trailing guidance sentence after the question mark is intentional — it tells
+    the user what kind of answer helps — so we check for a '?' anywhere, not at the end.
+    """
+    from app.questioner import FALLBACK
+    for area, q in FALLBACK.items():
+        assert "?" in q, f"{area.value} is not phrased as a question: {q}"
+        assert len(q.split()) >= 8, f"{area.value} is too terse to be unambiguous: {q}"
+
+
+def test_unclear_answer_triggers_a_rephrase_not_a_challenge(monkeypatch):
+    from app import evaluator as ev
+
+    async def unclear_eval(prompt, **k):
+        return {"verdict": "unclear", "missing": "question may have been misread",
+                "quote": "", "followup": "Let me put that another way."}
+    monkeypatch.setattr(ev, "complete_json", unclear_eval)
+
+    start = client.post("/api/interview/start", json={"profile": PROFILE}).json()
+    r = client.post("/api/interview/turn", json={
+        "profile": PROFILE, "checklist": start["checklist"],
+        "transcript": [{"area": start["reply"]["area"], "question": start["reply"]["text"]}],
+        "answer": "Sorry, do you mean my customers or my users?",
+    }).json()
+    assert r["reply"]["verdict"] == "unclear"
+    assert r["reply"]["isFollowUp"] is True
+    assert r["reply"]["area"] == start["reply"]["area"]
+
+
+def test_evaluator_failure_defaults_to_unclear_not_an_accusation(monkeypatch):
+    """If we cannot read the answer, that is our problem. Never label it dodged."""
+    from app import evaluator as ev
+
+    async def broken(prompt, **k):
+        raise RuntimeError("model down")
+    monkeypatch.setattr(ev, "complete_json", broken)
+
+    start = client.post("/api/interview/start", json={"profile": PROFILE}).json()
+    r = client.post("/api/interview/turn", json={
+        "profile": PROFILE, "checklist": start["checklist"],
+        "transcript": [{"area": start["reply"]["area"], "question": start["reply"]["text"]}],
+        "answer": "We have forty users.",
+    }).json()
+    assert r["reply"]["verdict"] == "unclear"
+    assert "sorry" in r["reply"]["text"].lower() or r["reply"]["text"]
+
+
+# ---------------- long-term vision question ----------------
+
+def test_vision_question_is_worded_exactly_as_specified():
+    from app.questioner import FALLBACK
+    from app.models import ProbeArea, AREA_HINTS
+    q = FALLBACK[ProbeArea.LONG_TERM_VISION]
+    assert q == (
+        "Looking ahead 5–10 years, what change would you like your company "
+        "to create in the industry you're building for?"
+    )
+    hint = AREA_HINTS[ProbeArea.LONG_TERM_VISION]
+    assert "beyond what your product does today" in hint
+    assert "not thought that far ahead" in hint
+
+
+def test_vision_is_asked_after_the_product_is_explained():
+    """It needs context, so it must never be the opening question."""
+    from app.models import ARCHETYPES, ProbeArea
+    for name, cfg in ARCHETYPES.items():
+        pos = cfg["priority"].index(ProbeArea.LONG_TERM_VISION)
+        assert pos >= 4, f"{name} asks about vision too early (position {pos + 1})"
+
+
+def test_an_uncertain_vision_answer_is_never_marked_vague_or_dodged(monkeypatch):
+    """A question about the future cannot be answered wrongly."""
+    import asyncio
+    from app import evaluator as ev
+    from app.models import ProbeArea, Verdict
+
+    async def harsh(prompt, **k):
+        return {"verdict": "vague", "missing": "no specifics",
+                "quote": "", "followup": "Be more specific."}
+    monkeypatch.setattr(ev, "complete_json", harsh)
+
+    out = asyncio.run(
+        ev.evaluate("Looking ahead 5-10 years...",
+                    "I suppose I'd like hiring to feel less unfair, broadly speaking.",
+                    ProbeArea.LONG_TERM_VISION)
+    )
+    assert out.verdict is Verdict.ANSWERED, "speculative answers must not be penalised"
+
+
+def test_the_same_harsh_verdict_still_applies_to_factual_questions(monkeypatch):
+    """The override must be scoped to speculative areas only."""
+    import asyncio
+    from app import evaluator as ev
+    from app.models import ProbeArea, Verdict
+
+    async def harsh(prompt, **k):
+        return {"verdict": "vague", "missing": "no numbers",
+                "quote": "", "followup": "What are the numbers?"}
+    monkeypatch.setattr(ev, "complete_json", harsh)
+
+    out = asyncio.run(
+        ev.evaluate("What traction do you have?", "Quite a lot of interest.", ProbeArea.TRACTION)
+    )
+    assert out.verdict is Verdict.PARTIAL
+
+
+def test_not_having_thought_about_vision_is_a_valid_answer(monkeypatch):
+    import asyncio
+    from app import evaluator as ev
+    from app.models import ProbeArea, Verdict
+
+    async def honest(prompt, **k):
+        assert "asks about the future" in prompt, "speculative guidance must reach the model"
+        return {"verdict": "conceded", "missing": "", "quote": "", "followup": ""}
+    monkeypatch.setattr(ev, "complete_json", honest)
+
+    out = asyncio.run(
+        ev.evaluate("Looking ahead...", "Honestly I haven't thought that far ahead yet.",
+                    ProbeArea.LONG_TERM_VISION)
+    )
+    assert out.verdict is Verdict.NOT_RESEARCHED
+
+
+def test_vision_answer_reaches_the_report(monkeypatch):
+    """The answer must flow through to the assessment, not be collected and dropped."""
+    seen = {}
+
+    from app import analyst
+
+    async def capture(prompt, **k):
+        seen["prompt"] = seen.get("prompt", "") + prompt
+        return {}
+    monkeypatch.setattr(analyst, "complete_json", capture)
+
+    transcript = [{
+        "area": "long_term_vision",
+        "question": "Looking ahead 5-10 years, what change would you like to create?",
+        "answer": "I want hiring to stop depending on who you already know.",
+        "verdict": "answered",
+    }]
+    client.post("/api/report", json={"profile": PROFILE, "transcript": transcript})
+    assert "stop depending on who you already know" in seen["prompt"]
+
+
+# ---------------- beginner-friendliness ----------------
+
+def test_glossary_endpoint_returns_plain_definitions():
+    r = client.get("/api/glossary")
+    assert r.status_code == 200
+    terms = r.json()["terms"]
+    assert len(terms) > 15
+    by_name = {t["term"]: t for t in terms}
+    assert "traction" in by_name
+    assert "using" in by_name["traction"]["meaning"].lower()
+    assert by_name["traction"]["example"]
+
+
+def test_definitions_never_explain_jargon_with_more_jargon():
+    """A definition that leans on another unexplained term is not a definition.
+
+    Word boundaries matter here: 'SAM' appears inside 'same', which is not jargon.
+    """
+    import re
+    from app.glossary import GLOSSARY
+    unexplained = ["product-market fit", "TAM", "SAM", "SOM", "CAC", "LTV",
+                   "ARR", "MRR", "burn rate", "runway", "moat"]
+    for term, (meaning, _example) in GLOSSARY.items():
+        for j in unexplained:
+            if j.lower() == term.lower():
+                continue
+            pattern = r"\b" + re.escape(j.lower()) + r"\b"
+            assert not re.search(pattern, meaning.lower()), f"'{term}' explained using '{j}'"
+
+
+def test_definitions_are_short_enough_to_read():
+    from app.glossary import GLOSSARY
+    for term, (meaning, _e) in GLOSSARY.items():
+        assert len(meaning.split()) <= 32, f"'{term}' definition is too long to be useful"
+
+
+def test_jargon_questions_carry_their_definitions():
+    """A question containing an unfamiliar word must explain it in place."""
+    from app.glossary import terms_for
+    from app.models import ProbeArea
+    for area in (ProbeArea.TRACTION, ProbeArea.MOAT, ProbeArea.BUSINESS_MODEL,
+                 ProbeArea.FREE_SUBSTITUTE, ProbeArea.CUSTOMER_SPECIFICITY):
+        assert terms_for(area), f"{area.value} uses business vocabulary with no definition attached"
+
+
+def test_the_progress_rail_shows_no_jargon():
+    """These labels sit on screen for the whole interview, so they must be plain."""
+    from app.models import AREA_LABELS
+    jargon = ["moat", "traction", "gtm", "mvp", "tam", "cac", "ltv", "churn", "substitute"]
+    for area, label in AREA_LABELS.items():
+        for j in jargon:
+            assert j not in label.lower(), f"progress rail shows jargon: '{label}'"
+
+
+def test_questions_reach_the_user_with_help_attached():
+    r = client.post("/api/interview/start", json={"profile": PROFILE}).json()["reply"]
+    assert r["hint"], "every question needs guidance on what answer helps"
+    assert "terms" in r, "definitions must travel with the question"
+
+
+# ---------------- the report is never a dead end ----------------
+
+def test_no_dead_end_phrases_anywhere_in_a_generated_report(monkeypatch):
+    """Even when the model returns nothing at all, every field must be useful."""
+    from app import analyst
+
+    async def empty(prompt, **k):
+        return {}
+    monkeypatch.setattr(analyst, "complete_json", empty)
+
+    transcript = [{"area": "problem_evidence", "question": "q",
+                   "answer": "An app for college students.", "verdict": "answered"}]
+    body = json.dumps(client.post("/api/report/quick",
+                                  json={"profile": PROFILE, "transcript": transcript}).json()).lower()
+    for phrase in ["not enough", "insufficient", "unable to assess", "no information",
+                   "information unavailable", "could not be generated"]:
+        assert phrase not in body, f"report contains a dead end: '{phrase}'"
+
+
+def test_empty_model_output_still_produces_a_usable_quick_report(monkeypatch):
+    from app import analyst
+
+    async def empty(prompt, **k):
+        return {}
+    monkeypatch.setattr(analyst, "complete_json", empty)
+
+    transcript = [{"area": "problem_evidence", "question": "q",
+                   "answer": "An app for college students.", "verdict": "answered"}]
+    q = client.post("/api/report/quick", json={"profile": PROFILE, "transcript": transcript}).json()
+
+    assert q["summary"] and len(q["summary"].split()) > 20
+    assert q["verdict"]
+    assert len(q["scores"]) == 5
+    for s in q["scores"]:
+        assert s["note"] and len(s["note"].split()) > 5, "every score needs a real note"
+    # the fallback summary must use what the founder actually gave us
+    assert PROFILE["name"] in q["summary"]
+    assert PROFILE["targetCustomer"] in q["summary"]
+
+
+def test_the_full_report_is_also_never_a_dead_end(monkeypatch):
+    from app import analyst
+
+    async def empty(prompt, **k):
+        return {}
+    monkeypatch.setattr(analyst, "complete_json", empty)
+
+    transcript = [{"area": "traction", "question": "q", "answer": "Not launched yet.",
+                   "verdict": "conceded"}]
+    body = json.dumps(client.post("/api/report",
+                                  json={"profile": PROFILE, "transcript": transcript}).json()).lower()
+    assert "not enough" not in body
+    assert "insufficient" not in body
+
+
+def test_the_analyst_is_told_never_to_write_a_dead_end():
+    from app.analyst import SYSTEM, QUICK_SYSTEM
+    for prompt in (SYSTEM, QUICK_SYSTEM):
+        assert "not enough information" in prompt.lower()
+        assert "never" in prompt.lower()
+
+
+def test_gap_fill_questions_are_flagged_for_the_ui(monkeypatch):
+    """The UI needs to know why it is asking again, so it can explain."""
+    from app import evaluator as ev
+
+    async def unusable(prompt, **k):
+        return {"verdict": "unclear", "missing": "not sure what was meant",
+                "quote": "", "followup": "Let me try again."}
+    monkeypatch.setattr(ev, "complete_json", unusable)
+
+    start = client.post("/api/interview/start",
+                        json={"profile": PROFILE, "depth": "quick"}).json()
+    checklist, transcript = start["checklist"], [
+        {"area": start["reply"]["area"], "question": start["reply"]["text"]}]
+    seen_gap_fill = False
+    for i in range(14):
+        r = client.post("/api/interview/turn", json={
+            "profile": PROFILE, "depth": "quick", "checklist": checklist,
+            "transcript": transcript, "answer": "hmm",
+        }).json()
+        checklist = r["checklist"]
+        if r["reply"].get("isGapFill"):
+            seen_gap_fill = True
+        if r["done"]:
+            break
+        transcript = transcript[:-1] + [{**transcript[-1], "answer": "hmm", "verdict": "unclear"}]
+        transcript.append({"area": r["reply"]["area"], "question": r["reply"]["text"]})
+    assert seen_gap_fill, "a gap-filling question should be marked so the UI can explain it"
+
+
+TRANSCRIPT = [{"area": "problem_evidence", "question": "Q1",
+               "answer": "I spoke to 15 founders.", "verdict": "answered"}]
+BODY = {"profile": PROFILE, "transcript": TRANSCRIPT}
+
+
+def test_the_report_carries_the_researched_competition():
+    r = client.post("/api/report", json=BODY)
+    assert r.status_code == 200
+    d = r.json()
+
+    ci = d["competitive"]
+    assert ci["researched"] is True
+    assert ci["positioning"]
+    assert ci["gaps"] and ci["differentiation"]
+
+    # the researched entry must reach the headline competitor list, with its source
+    yoodli = next(c for c in d["competitors"] if c["name"] == "Yoodli")
+    assert yoodli["verified"] is True
+    assert yoodli["sources"][0]["url"] == "https://yoodli.ai/pricing"
+    assert yoodli["pricing"] == "$8/mo"
+
+
+def test_researched_competitor_facts_survive_the_transcript_gate():
+    """The anti-fabrication gate strips figures the founder never said. Competitor
+    pricing comes from the web, not the founder, so it must not be stripped."""
+    assert "8/mo" not in json.dumps(BODY), "the founder never mentions this price"
+    d = client.post("/api/report", json=BODY).json()
+    assert next(c for c in d["competitors"] if c["name"] == "Yoodli")["pricing"] == "$8/mo"
+
+
+@requires_weasyprint
+def test_the_pdf_includes_the_competition_and_sources():
+    report = client.post("/api/report", json=BODY).json()
+    r = client.post("/api/report/pdf", json=report)
+    assert r.status_code == 200
+    assert r.content[:5] == b"%PDF-"

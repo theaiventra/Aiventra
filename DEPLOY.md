@@ -73,6 +73,27 @@ Flash-Lite; Pro requires billing.
 
 ---
 
+## 1b. Get a web search key
+
+Optional, but the competitor section is much weaker without it.
+
+**Tavily** — `tavily.com` → sign up → copy the key. The free tier covers 1,000 searches a
+month; a full report uses about five.
+
+With a key, the report searches the web, and every competitor whose facts came from a fetched
+page is marked **Checked** and links to that page. Without one, the same section still appears
+but is labelled as coming from the model's general knowledge — which is the honest thing to
+say, and the thing a founder will test you on.
+
+Set `TAVILY_API_KEY` on Render in §2. `BRAVE_API_KEY` and `SERPER_API_KEY` are fallbacks; one
+key is enough.
+
+> Prices go stale. The report only prints a competitor's price when a fetched page backs it,
+> and the code drops it otherwise — quoting a wrong price at a founder is worse than saying
+> nothing. Spot-check before you cite one in a meeting anyway.
+
+---
+
 ## 2. Backend on Render
 
 **New** → **Web Service** → connect the repo.
@@ -93,6 +114,7 @@ The Dockerfile installs Pango and Cairo for WeasyPrint, which is why this is a D
 GEMINI_API_KEY   = <your key>
 MODEL_CHAIN      = gemini:gemini-flash-latest
 EVALUATOR_CHAIN  = gemini:gemini-flash-lite-latest
+TAVILY_API_KEY   = <your search key, optional>
 ALLOWED_ORIGINS  = http://localhost:3000
 ENV              = production
 ```
@@ -194,9 +216,12 @@ Vercel does not sleep. Only the backend does.
 
 Gemini's free tier runs around 10 requests per minute. Watch two things:
 
-- **Report generation fires 5 calls concurrently.** Fine alone, but two founders generating
-  reports at the same moment can trip the limit.
+- **A full report is now ~9 model calls**, 5 of them concurrent, plus up to 5 web searches.
+  That is close enough to the free tier's ~10 per minute that **two founders generating a full
+  report in the same minute will trip it.** Stagger them, or move to a paid tier for the week
+  you are running sessions.
 - **A full mock pitch is ~9 calls** spread over ten minutes. Fine.
+- The quick overview is 1 call and does no research. Use it when you are demoing to a group.
 
 If you are demoing to more than one person at once, either stagger them or move to a paid
 tier. A 429 mid-pitch surfaces as a 502 and ends the meeting.
@@ -239,5 +264,5 @@ cd C:\Users\1234k\dev\pitcher\backend  ; python -m pytest tests/ -q
 cd C:\Users\1234k\dev\pitcher\frontend ; npm run build
 ```
 
-41 backend tests should pass in about 3 seconds. The frontend build is the check I cannot run
+95 backend tests should pass in about 3 seconds. The frontend build is the check I cannot run
 for you — do it before the first deploy, not after.

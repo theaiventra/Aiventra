@@ -11,36 +11,84 @@ class ProbeArea(str, Enum):
     TRACTION = "traction"
     BUSINESS_MODEL = "business_model"
     MOAT = "moat"
+    LONG_TERM_VISION = "long_term_vision"
     FOUNDER_FIT = "founder_fit"
 
 
+# Shown to the user in the progress rail. Deliberately plain: "Moat" and
+# "Traction" meant nothing to the first people who used this.
 AREA_LABELS: dict[ProbeArea, str] = {
-    ProbeArea.PROBLEM_EVIDENCE: "Problem evidence",
-    ProbeArea.CUSTOMER_SPECIFICITY: "Customer",
-    ProbeArea.WHY_NOW: "Why now",
-    ProbeArea.FREE_SUBSTITUTE: "Free substitute",
-    ProbeArea.TRACTION: "Traction",
-    ProbeArea.BUSINESS_MODEL: "Business model",
-    ProbeArea.MOAT: "Moat",
-    ProbeArea.FOUNDER_FIT: "Founder fit",
+    ProbeArea.PROBLEM_EVIDENCE: "The problem",
+    ProbeArea.CUSTOMER_SPECIFICITY: "Who it is for",
+    ProbeArea.WHY_NOW: "Timing",
+    ProbeArea.FREE_SUBSTITUTE: "Alternatives",
+    ProbeArea.TRACTION: "Early results",
+    ProbeArea.BUSINESS_MODEL: "Making money",
+    ProbeArea.MOAT: "Staying ahead",
+    ProbeArea.LONG_TERM_VISION: "Long-term vision",
+    ProbeArea.FOUNDER_FIT: "Your background",
 }
 
+# What each question is trying to learn. Same research objective as before,
+# stated neutrally so the generated question guides rather than challenges.
 AREA_INTENT: dict[ProbeArea, str] = {
-    ProbeArea.PROBLEM_EVIDENCE: "whether the problem was observed in the real world or merely assumed",
-    ProbeArea.CUSTOMER_SPECIFICITY: "whether they can name one specific person, not a demographic",
-    ProbeArea.WHY_NOW: "what changed in the world that makes this possible or necessary now",
-    ProbeArea.FREE_SUBSTITUTE: "why someone would not just use a free tool or do nothing",
-    ProbeArea.TRACTION: "real numbers of users, revenue or repeated usage — not adjectives",
-    ProbeArea.BUSINESS_MODEL: "who pays, how much, how often, and whether margin survives",
-    ProbeArea.MOAT: "what stops a competitor copying this next week",
-    ProbeArea.FOUNDER_FIT: "why this founder specifically, and what they know that others do not",
+    ProbeArea.PROBLEM_EVIDENCE:
+        "what problem the product solves, and whether they have observed it or spoken to anyone about it",
+    ProbeArea.CUSTOMER_SPECIFICITY:
+        "which specific group of people or organisations the product is for",
+    ProbeArea.WHY_NOW:
+        "what has changed recently that makes this a good time for the product",
+    ProbeArea.FREE_SUBSTITUTE:
+        "what their target customers would most likely do instead if this product did not exist",
+    ProbeArea.TRACTION:
+        "any early results they have measured so far, such as users, sign-ups, revenue or repeat usage",
+    ProbeArea.BUSINESS_MODEL:
+        "how the product would make money: who pays, roughly how much, and how often",
+    ProbeArea.MOAT:
+        "what would make it difficult for a competitor to build and match the same thing",
+    ProbeArea.LONG_TERM_VISION:
+        "what change they would like their company to create in their industry over the next five to ten years",
+    ProbeArea.FOUNDER_FIT:
+        "their background with this problem and what they understand about it that others might not",
 }
+
+# Short, optional guidance shown under the question. Only where it genuinely helps.
+AREA_HINTS: dict[ProbeArea, str] = {
+    ProbeArea.PROBLEM_EVIDENCE:
+        "Share what you have seen or heard from people who have this problem. If you have not looked into it yet, saying so is a useful answer.",
+    ProbeArea.CUSTOMER_SPECIFICITY:
+        "A narrower description helps. For example, \u201cfinal-year students applying for internships\u201d is clearer than \u201cstudents\u201d.",
+    ProbeArea.WHY_NOW:
+        "This might be a change in technology, cost, regulation or customer behaviour. If nothing specific has changed, you can say that.",
+    ProbeArea.FREE_SUBSTITUTE:
+        "For example: use a free tool, pay for something else, do it manually, or carry on as they are.",
+    ProbeArea.TRACTION:
+        "This could be users, sign-ups, customers, revenue, repeat usage or a waiting list. If you have not launched yet, you can say so.",
+    ProbeArea.BUSINESS_MODEL:
+        "If pricing is not decided yet, describing your current thinking is fine.",
+    ProbeArea.MOAT:
+        "This might be data you collect over time, a partnership, a technical advantage, or something else.",
+    ProbeArea.LONG_TERM_VISION:
+        "Think beyond what your product does today. There is no need to predict the future accurately \u2014 a rough direction is fine, and \u201cI have not thought that far ahead yet\u201d is a perfectly good answer.",
+    ProbeArea.FOUNDER_FIT:
+        "Relevant work, study, or personal experience with the problem all count.",
+}
+
+# Questions about the future cannot be judged the way factual ones are. An
+# uncertain answer here is honest, not evasive, so these areas never receive a
+# "vague" or "dodged" label.
+SPECULATIVE_AREAS: set["ProbeArea"] = set()
 
 
 class Verdict(str, Enum):
     ANSWERED = "answered"
+    PARTIAL = "vague"          # responsive but thin. Value kept for compatibility.
+    UNCLEAR = "unclear"        # they misread the question. Our fault — rephrase, do not push.
+    NOT_RESEARCHED = "conceded"  # honestly hasn't looked into it. A good, useful answer.
+    DODGED = "dodged"          # genuinely changed the subject. Should be rare.
+
+    # Legacy aliases so existing call sites keep working.
     VAGUE = "vague"
-    DODGED = "dodged"
     CONCEDED = "conceded"
 
 
@@ -55,40 +103,43 @@ Depth = Literal["quick", "full"]
 QUICK_AREAS: list["ProbeArea"] = []   # populated below, after ProbeArea exists
 
 DEPTH_CONFIG: dict[str, dict] = {
-    "quick": {"max_followups": 1, "max_turns": 9, "label": "Quick overview"},
-    "full": {"max_followups": 2, "max_turns": 20, "label": "Full analysis"},
+    "quick": {"max_followups": 1, "max_turns": 13, "label": "Quick overview"},
+    "full": {"max_followups": 2, "max_turns": 22, "label": "Full analysis"},
 }
 
 ARCHETYPES: dict[str, dict] = {
     "seed_vc": {
-        "voice": "A blunt seed-stage VC. Short sentences. Wants numbers, not adjectives. Interrupts hedging.",
+        "voice": "A seed investor doing diligence. Direct and efficient, but courteous. Asks for specifics without demanding them.",
         "max_followups": 2,
         "priority": [
             ProbeArea.PROBLEM_EVIDENCE, ProbeArea.FREE_SUBSTITUTE, ProbeArea.TRACTION,
-            ProbeArea.CUSTOMER_SPECIFICITY, ProbeArea.BUSINESS_MODEL, ProbeArea.MOAT,
+            ProbeArea.CUSTOMER_SPECIFICITY, ProbeArea.BUSINESS_MODEL,
+            ProbeArea.LONG_TERM_VISION, ProbeArea.MOAT,
             ProbeArea.WHY_NOW, ProbeArea.FOUNDER_FIT,
         ],
     },
     "incubator_panel": {
-        "voice": "An incubator selection panel. Constructive but rigorous. Focused on team quality and clarity of thinking.",
+        "voice": "An incubator selection panel. Constructive and encouraging, focused on clarity of thinking.",
         "max_followups": 2,
         "priority": [
             ProbeArea.PROBLEM_EVIDENCE, ProbeArea.CUSTOMER_SPECIFICITY, ProbeArea.FOUNDER_FIT,
             ProbeArea.WHY_NOW, ProbeArea.FREE_SUBSTITUTE, ProbeArea.BUSINESS_MODEL,
-            ProbeArea.TRACTION, ProbeArea.MOAT,
+            ProbeArea.LONG_TERM_VISION, ProbeArea.TRACTION, ProbeArea.MOAT,
         ],
     },
     "angel": {
-        "voice": "An experienced angel investor. Warm but probing. Cares most about the founder and long-term conviction.",
+        "voice": "An experienced angel investor. Warm and curious, interested in the founder and their reasoning.",
         "max_followups": 1,
         "priority": [
             ProbeArea.FOUNDER_FIT, ProbeArea.PROBLEM_EVIDENCE, ProbeArea.WHY_NOW,
-            ProbeArea.CUSTOMER_SPECIFICITY, ProbeArea.MOAT, ProbeArea.FREE_SUBSTITUTE,
-            ProbeArea.TRACTION, ProbeArea.BUSINESS_MODEL,
+            ProbeArea.CUSTOMER_SPECIFICITY, ProbeArea.LONG_TERM_VISION, ProbeArea.MOAT,
+            ProbeArea.FREE_SUBSTITUTE, ProbeArea.TRACTION, ProbeArea.BUSINESS_MODEL,
         ],
     },
 }
 
+
+SPECULATIVE_AREAS = {ProbeArea.LONG_TERM_VISION}
 
 QUICK_AREAS = [
     ProbeArea.PROBLEM_EVIDENCE,
@@ -126,6 +177,12 @@ class Turn(BaseModel):
     verdict: Optional[Verdict] = None
 
 
+class TermDef(BaseModel):
+    term: str
+    meaning: str
+    example: str = ""
+
+
 class Message(BaseModel):
     id: str
     role: Literal["ai", "founder"]
@@ -134,6 +191,11 @@ class Message(BaseModel):
     isFollowUp: bool = False
     verdict: Optional[Verdict] = None
     missing: Optional[str] = None
+    hint: Optional[str] = None
+    """Plain-English definitions for any business words in this question."""
+    terms: list[TermDef] = []
+    """True when we are returning to fill a gap so the report can cover this area."""
+    isGapFill: bool = False
 
 
 class EvaluatorOutput(BaseModel):
@@ -215,6 +277,11 @@ class MarketCard(BaseModel):
     metric: str = ""
 
 
+class Source(BaseModel):
+    title: str = ""
+    url: str = ""
+
+
 class Competitor(BaseModel):
     name: str
     type: Literal["direct", "indirect", "substitute"] = "direct"
@@ -224,6 +291,46 @@ class Competitor(BaseModel):
     differentiation: str = ""
     opportunity: str = ""
     threat: Severity = "medium"
+    # --- richer competitive intelligence ---
+    whatItDoes: str = ""
+    targetCustomer: str = ""
+    pricing: str = ""
+    valueProp: str = ""
+    sources: list[Source] = []
+    """True only when at least one claim traces to a page we actually fetched.
+    False means the model supplied this from general knowledge — the UI must
+    say so rather than presenting it as researched fact."""
+    verified: bool = False
+
+
+class MarketGap(BaseModel):
+    gap: str
+    evidence: str = ""
+    opportunity: str = ""
+    confidence: Literal["observed", "inferred"] = "inferred"
+
+
+class DifferentiationPlay(BaseModel):
+    area: str
+    marketDoesToday: str = ""
+    yourOpportunity: str = ""
+    howToDoIt: str = ""
+    difficulty: Literal["low", "medium", "high"] = "medium"
+    impact: Literal["high", "medium", "low"] = "medium"
+
+
+class CompetitiveIntelligence(BaseModel):
+    """Output of the competitor research pipeline."""
+    researched: bool = False
+    """False when no search provider was configured, so the UI can say the
+    findings are unverified rather than implying they were researched."""
+    summary: str = ""
+    competitors: list[Competitor] = []
+    gaps: list[MarketGap] = []
+    differentiation: list[DifferentiationPlay] = []
+    positioning: str = ""
+    doNotCopy: list[str] = []
+    sources: list[Source] = []
 
 
 class BusinessModelBlock(BaseModel):
@@ -324,6 +431,7 @@ class Report(BaseModel):
     problem: ProblemValidation = ProblemValidation()
     market: list[MarketCard] = []
     competitors: list[Competitor] = []
+    competitive: CompetitiveIntelligence = CompetitiveIntelligence()
     businessModel: BusinessModelBlock = BusinessModelBlock()
     gtm: GoToMarket = GoToMarket()
     risks: list[Risk] = []

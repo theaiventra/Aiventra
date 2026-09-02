@@ -6,7 +6,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { Dial, Radar } from "@/components/report/charts";
 import { Meta, Section } from "@/components/report/primitives";
 import {
-  Checklist, Competition, Executive, ExportBar, Gtm, Investor, Market, Model,
+  Checklist, Competition, Edge, Executive, ExportBar, Gtm, Investor, Market, Model,
   Problem, Questions, Risks, Roadmap, Scores, SwotGrid,
 } from "@/components/report/sections";
 import { Button, Chip, Divider, Label, Logo, TONE, cn, toneForScore } from "@/components/ui";
@@ -15,13 +15,18 @@ import { FULL_REPORT } from "@/lib/report-mock";
 import type { FullReport } from "@/lib/report-types";
 
 const NAV: [string, string][] = [
-  ["summary", "Summary"], ["scores", "Scores"], ["problem", "Problem"], ["market", "Market"],
-  ["competition", "Competition"], ["model", "Model"], ["gtm", "Go-to-market"], ["risks", "Risks"],
+  ["summary", "Summary"], ["scores", "Scores"], ["problem", "The problem"], ["market", "Market"],
+  ["competition", "Competition"], ["edge", "Where you can win"], ["model", "Making money"], ["gtm", "Reaching customers"], ["risks", "Risks"],
   ["swot", "SWOT"], ["investor", "Investor view"], ["questions", "Questions"],
   ["roadmap", "Roadmap"], ["actions", "Actions"],
 ];
 
-const STAGE = { idea: "Idea stage", mvp: "MVP", revenue: "Revenue" } as const;
+const EMPTY_EDGE = {
+  researched: false, summary: "", competitors: [], gaps: [],
+  differentiation: [], positioning: "", doNotCopy: [], sources: [],
+};
+
+const STAGE = { idea: "Just an idea", mvp: "Something built", revenue: "People paying" } as const;
 
 export default function Report({ params }: { params: { id: string } }) {
   const [report, setReport] = useState<FullReport>(FULL_REPORT);
@@ -140,7 +145,7 @@ export default function Report({ params }: { params: { id: string } }) {
               <Executive data={report.executive} />
             </Section>
 
-            <Section id="scores" number="02" title="Investment readiness"
+            <Section id="scores" number="02" title="Ready for investors?"
               subtitle="Eight categories. Expand any score for the reasoning behind it.">
               <div className="grid gap-12 lg:grid-cols-[1fr_360px]">
                 <Scores scores={report.scores} />
@@ -148,7 +153,7 @@ export default function Report({ params }: { params: { id: string } }) {
               </div>
             </Section>
 
-            <Section id="problem" number="03" title="Problem validation"
+            <Section id="problem" number="03" title="Is the problem real?"
               subtitle="Whether the problem is real, urgent, frequent and evidenced.">
               <Problem data={report.problem} />
             </Section>
@@ -158,42 +163,47 @@ export default function Report({ params }: { params: { id: string } }) {
             </Section>
 
             <Section id="competition" number="05" title="Competition"
-              subtitle="Including the free substitutes founders already use.">
-              <Competition rows={report.competitors} />
+              subtitle="Everything a customer could use instead, including the free options and doing nothing.">
+              <Competition rows={report.competitors} intel={report.competitive} />
             </Section>
 
-            <Section id="model" number="06" title="Business model">
+            <Section id="edge" number="06" title="Where you can win"
+              subtitle="The openings the competition leaves you, and what to do with them.">
+              <Edge data={report.competitive ?? EMPTY_EDGE} />
+            </Section>
+
+            <Section id="model" number="07" title="How it makes money">
               <Model data={report.businessModel} />
             </Section>
 
-            <Section id="gtm" number="07" title="Go-to-market">
+            <Section id="gtm" number="08" title="Reaching customers">
               <Gtm data={report.gtm} />
             </Section>
 
-            <Section id="risks" number="08" title="Risks"
+            <Section id="risks" number="09" title="Risks"
               subtitle="Ranked by severity, each with why it matters and how to defuse it.">
               <Risks risks={report.risks} />
             </Section>
 
-            <Section id="swot" number="09" title="SWOT">
+            <Section id="swot" number="10" title="Strengths and weaknesses">
               <SwotGrid data={report.swot} />
             </Section>
 
-            <Section id="investor" number="10" title="Investor perspective"
+            <Section id="investor" number="11" title="Investor perspective"
               subtitle="Written as a seed partner would write it after the meeting.">
               <Investor data={report.investor} />
             </Section>
 
-            <Section id="questions" number="11" title="Questions to prepare for">
+            <Section id="questions" number="12" title="Questions to prepare for">
               <Questions items={report.questions} />
             </Section>
 
-            <Section id="roadmap" number="12" title="90-day roadmap"
+            <Section id="roadmap" number="13" title="90-day roadmap"
               subtitle="Sequenced so the cheapest disconfirming test comes first.">
               <Roadmap items={report.roadmap} />
             </Section>
 
-            <Section id="actions" number="13" title="Action checklist" ai={false}
+            <Section id="actions" number="14" title="Action checklist" ai={false}
               subtitle="Tick these off as you go.">
               <Checklist items={report.checklist} />
             </Section>
