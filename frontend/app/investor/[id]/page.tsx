@@ -60,7 +60,7 @@ export default function InvestorPage({ params }: { params: { id: string } }) {
       <header className="shrink-0 border-b border-ink-200 dark:border-ink-800">
         <div className="mx-auto flex h-14 max-w-[760px] items-center justify-between px-6">
           <div className="flex items-center gap-3">
-            <Logo size={22} />
+            <Link href="/" aria-label="Aiventra home"><Logo size={22} /></Link>
             <Chip tone="risk">Hard mode</Chip>
           </div>
           <div className="flex items-center gap-2">

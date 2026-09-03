@@ -48,6 +48,8 @@ async def ask(
     missing: str = "",
     unclear: bool = False,
     gap_fill: bool = False,
+    known: str = "",
+    established: str = "",
 ) -> str:
     # A gap fill needs a fresh angle, so never reuse the earlier follow-up wording.
     if is_follow_up and not gap_fill and suggested_followup.strip():
@@ -78,13 +80,30 @@ async def ask(
             "Ask about the same point again, more specifically, and make clear what kind of detail is useful. "
             "Stay courteous — they may simply not have the information."
         )
+    elif known:
+        # We already know something here. Ask the sharper version.
+        mode = (
+            f"Ask a new question about: {AREA_INTENT[area]}.\n"
+            f"You ALREADY know this much: {known}\n"
+            "Do not ask for what you already know. Ask the next thing down — the narrower, "
+            "more specific question that builds on it."
+        )
     else:
         mode = f"Ask a new question about: {AREA_INTENT[area]}."
 
     system = (
         f"You are interviewing a founder about their startup. Your manner: {cfg['voice']}\n\n"
+        "You are a business analyst having a conversation, not a form. You have read "
+        "everything they have said so far and your question must show it.\n\n"
         "Write exactly ONE question. Rules:\n"
+        "- Be specific to THEIR idea. Never ask a question you could ask any startup.\n"
+        "  Weak: \"Who is your target customer?\" when they already said college students.\n"
+        "  Strong: \"Which college students — first years, final years, or a particular course?\"\n"
+        "- Never ask for something they have already told you.\n"
         "- Plain English. No jargon, no startup slang, no sarcasm.\n"
+        "- If a business word is unavoidable, explain it in the question itself.\n"
+        "  Instead of \"what traction do you have?\", ask \"how many people have used it or "
+        "signed up so far?\"\n"
         "- Make it obvious what information would answer it.\n"
         "- Neutral and respectful. Never accuse, challenge or imply they are avoiding something.\n"
         "- Never say \"give me\" or demand numbers. Ask what they have found or measured.\n"
@@ -93,6 +112,10 @@ async def ask(
     )
     prompt = f"""STARTUP: {profile.name} — {profile.oneLiner}
 STAGE: {profile.stage} | CUSTOMER: {profile.targetCustomer or 'unspecified'}
+INDUSTRY: {profile.industry or 'unspecified'}
+
+WHAT YOU ALREADY KNOW FROM THIS CONVERSATION:
+{established or '(nothing yet — this is the first question)'}
 
 RECENT EXCHANGE:
 {_recent(transcript)}

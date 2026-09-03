@@ -28,6 +28,10 @@ export interface AreaState {
   label: string;
   verdict: Verdict | null;
   probeCount: number;
+  /** What the interview already knows here. Round-tripped so the server stays stateless. */
+  known?: string;
+  /** True when this was learned from another answer rather than by asking. */
+  volunteered?: boolean;
 }
 
 export interface Turn {

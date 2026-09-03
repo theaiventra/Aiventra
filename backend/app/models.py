@@ -168,6 +168,16 @@ class AreaState(BaseModel):
     probeCount: int = 0
     evidenceQuote: Optional[str] = None
     missing: Optional[str] = None
+    """What we already know about this area, in a few words.
+
+    Founders answer more than they were asked — someone describing their customer
+    will often name their price in the same breath. Recording it here means the
+    next question can build on it instead of asking for it again. The client
+    holds this and sends it back, so the server stays stateless.
+    """
+    known: str = ""
+    """True when we learned this from another answer rather than by asking."""
+    volunteered: bool = False
 
 
 class Turn(BaseModel):
@@ -203,6 +213,12 @@ class EvaluatorOutput(BaseModel):
     missing: str = ""
     quote: str = ""
     followup: str = ""
+    """The substance of what they said, in a few words, for the next question to
+    build on. Not shown to the founder."""
+    facts: str = ""
+    """Other areas this answer already covered well enough not to ask about.
+    Extracted in the same call as the verdict, so it costs no extra latency."""
+    alsoCovered: list[ProbeArea] = []
 
 
 class StartRequest(BaseModel):

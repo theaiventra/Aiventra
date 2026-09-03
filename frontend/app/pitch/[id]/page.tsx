@@ -125,7 +125,7 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
       <div className="min-h-screen">
         <header className="border-b border-ink-200 dark:border-ink-800">
           <div className="mx-auto flex h-14 max-w-[680px] items-center justify-between px-6">
-            <Logo size={22} />
+            <Link href="/" aria-label="Aiventra home"><Logo size={22} /></Link>
             <Link href={`/report/${params.id}`} aria-label="Close"
               className="grid h-7 w-7 place-items-center rounded text-ink-400 hover:bg-ink-100 dark:hover:bg-ink-900">
               <X size={15} />
@@ -143,7 +143,7 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
       <div className="flex min-h-screen flex-col">
         <header className="border-b border-ink-200 dark:border-ink-800">
           <div className="mx-auto flex h-14 max-w-[560px] items-center justify-between px-6">
-            <Logo size={22} />
+            <Link href="/" aria-label="Aiventra home"><Logo size={22} /></Link>
             <Link href={`/report/${params.id}`} aria-label="Close"
               className="grid h-7 w-7 place-items-center rounded text-ink-400 hover:bg-ink-100 dark:hover:bg-ink-900">
               <X size={15} />

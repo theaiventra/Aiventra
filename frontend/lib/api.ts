@@ -8,7 +8,7 @@ import type {
   AreaState, Message, HistoryEntry, StartupProfile, Turn,
 } from "./types";
 import type { Depth, FullReport as Report, QuickReport } from "./report-types";
-import { HISTORY, ANALYSIS_STAGES } from "./mock-data";
+import { ANALYSIS_STAGES } from "./mock-data";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -124,18 +124,50 @@ export const api = {
     return ANALYSIS_STAGES;
   },
 
-  /** Local-only until Stage 1 adds accounts. Reads what this browser has saved. */
+  /** Local-only until Stage 1 adds accounts. Reads what this browser has saved.
+   *
+   * This used to fall back to the demo list when nothing was saved, which meant a
+   * first-time user was shown invented analyses they could click into. An empty
+   * dashboard is the truth, and the empty state is more useful than fake rows. */
   async getHistory(): Promise<HistoryEntry[]> {
-    if (typeof window === "undefined") return HISTORY;
+    if (typeof window === "undefined") return [];
     try {
       const raw = window.localStorage.getItem("aiventra:history");
-      const saved: HistoryEntry[] = raw ? JSON.parse(raw) : [];
-      return saved.length ? saved : HISTORY;
+      return raw ? (JSON.parse(raw) as HistoryEntry[]) : [];
     } catch {
-      return HISTORY;
+      return [];
     }
   },
 };
+
+/** Remove one saved analysis and its report. */
+export function deleteAnalysis(id: string) {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem("aiventra:history");
+    const list: HistoryEntry[] = raw ? JSON.parse(raw) : [];
+    window.localStorage.setItem(
+      "aiventra:history", JSON.stringify(list.filter((h) => h.id !== id))
+    );
+    window.localStorage.removeItem(`aiventra:report:${id}`);
+  } catch {
+    /* nothing to do — history is a convenience, not a requirement */
+  }
+}
+
+/** An interview that was started and never finished, if there is one. */
+export function unfinished(): { name: string; answered: number; depth: Depth } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const s = loadSession();
+    if (!s.profile || s.report || s.quick) return null;
+    const answered = (s.transcript ?? []).filter((t) => t.answer).length;
+    if (!answered) return null;
+    return { name: s.profile.name, answered, depth: s.depth ?? "full" };
+  } catch {
+    return null;
+  }
+}
 
 /** Session handoff between screens. Stage 1 replaces this with the database. */
 const KEY = "aiventra:session";

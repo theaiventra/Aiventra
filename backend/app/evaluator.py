@@ -41,11 +41,20 @@ are different things and must be labelled differently.
   subject or refused. This should be RARE. If you are hesitating between "dodged" and
   anything else, choose the other one.
 
+You are also reading the answer for information about OTHER topics. Founders answer more
+than they were asked. Someone describing their customer often names their price in the
+same breath, and asking for it again later makes the interview feel like a form.
+
 Output ONLY a JSON object, no prose and no code fences:
-{"verdict":"answered|conceded|unclear|vague|dodged","missing":"<=12 words, plainly stating what extra detail would help; empty if answered or conceded","quote":"exact substring of their answer, empty unless it illustrates the gap","followup":"one clear, courteous question asking about the same point again; empty if answered or conceded"}
+{"verdict":"answered|conceded|unclear|vague|dodged","missing":"<=12 words, plainly stating what extra detail would help; empty if answered or conceded","quote":"exact substring of their answer, empty unless it illustrates the gap","followup":"one clear, courteous question asking about the same point again; empty if answered or conceded","facts":"<=20 words: the substance of what they said, for the next question to build on","alsoCovered":["<other topic keys this answer already covers specifically>"]}
 
 The "quote" MUST be copied character-for-character from their answer. Never paraphrase.
-The "followup" must never imply they avoided the question."""
+The "followup" must never imply they avoided the question.
+
+Only list a topic in "alsoCovered" if the answer says something SPECIFIC about it that
+would not need asking again. A passing mention is not coverage. When in doubt, leave it
+out — asking a question they have already answered is annoying, but skipping a topic they
+never really covered leaves a hole in their report, which is worse."""
 
 
 async def evaluate(question: str, answer: str, area: ProbeArea) -> EvaluatorOutput:
@@ -60,13 +69,20 @@ async def evaluate(question: str, answer: str, area: ProbeArea) -> EvaluatorOutp
         if speculative else ""
     )
 
+    others = "\n".join(
+        f"- {a.value}: {AREA_INTENT[a]}" for a in ProbeArea if a is not area
+    )
     prompt = f"""The question was about {AREA_INTENT[area]}.
 
 QUESTION ASKED: {question}
 
 THEIR ANSWER: {answer}
 
-Label the answer.{extra}"""
+OTHER TOPICS WE STILL NEED, with their keys:
+{others}
+
+Label the answer, note its substance, and list any of the other topic keys this answer
+already covers specifically.{extra}"""
 
     try:
         data = await complete_json(
@@ -97,11 +113,24 @@ Label the answer.{extra}"""
     # A quote that is not verbatim is dropped. The verdict survives.
     quote = verify_quote(str(data.get("quote", "")), answer) or ""
 
+    # Unknown keys are discarded rather than trusted. The current area is never
+    # in this list — it already has a verdict of its own.
+    covered: list[ProbeArea] = []
+    for key in (data.get("alsoCovered") or [])[:4]:
+        try:
+            other = ProbeArea(str(key).strip().lower())
+        except ValueError:
+            continue
+        if other is not area and other not in covered:
+            covered.append(other)
+
     return EvaluatorOutput(
         verdict=verdict,
         missing=str(data.get("missing", ""))[:160],
         quote=quote,
         followup=str(data.get("followup", ""))[:400],
+        facts=str(data.get("facts", ""))[:200],
+        alsoCovered=covered,
     )
 
 

@@ -2,10 +2,9 @@
 import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { SiteNav } from "@/components/SiteNav";
 import { CountUp, Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { Button, Divider, Index, Label, Logo, cn } from "@/components/ui";
-import { HelpPanel } from "@/components/Term";
 import { enter } from "@/lib/motion";
 
 const PRINCIPLES = [
@@ -21,19 +20,7 @@ export default function Landing() {
   return (
     <div className="min-h-screen">
       {/* ---------- chrome ---------- */}
-      <header className="sticky top-0 z-50 border-b border-ink-200/70 bg-ink-50/70 backdrop-blur-xl dark:border-ink-800/70 dark:bg-ink-950/70">
-        <div className="mx-auto flex h-14 max-w-wide items-center justify-between px-6 lg:px-10">
-          <Logo size={22} />
-          <div className="flex items-center gap-4">
-            <HelpPanel />
-            <ThemeToggle />
-            <Link href="/login" className="hidden text-sm text-ink-500 transition-colors hover:text-ink-950 dark:hover:text-ink-100 sm:block">
-              Sign in
-            </Link>
-            <Link href="/onboarding"><Button size="sm">Start</Button></Link>
-          </div>
-        </div>
-      </header>
+      <SiteNav wide />
 
       {/* ---------- hero: asymmetric, 12-col, offset ---------- */}
       <section className="graph relative border-b border-ink-200 dark:border-ink-800">
@@ -254,7 +241,7 @@ export default function Landing() {
 
       <footer className="border-t border-ink-200 dark:border-ink-800">
         <div className={cn("mx-auto flex max-w-wide flex-col gap-5 px-6 py-10 lg:flex-row lg:items-center lg:justify-between lg:px-10")}>
-          <Logo size={20} />
+          <Link href="/" aria-label="Aiventra home"><Logo size={20} /></Link>
           <p className="measure text-xs text-ink-500">
             Reports are generated from your interview answers only. Figures you never stated are
             removed before the report is produced.

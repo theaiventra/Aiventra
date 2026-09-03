@@ -12,7 +12,7 @@ from .model_client import AllModelsFailed, NoAPIKey
 from .models import (
     AREA_HINTS, AREA_LABELS, ARCHETYPES, InvestorRequest, Message, PitchDebrief, QuickReport,
     PitchDebriefRequest, PitchTurnRequest, PitchTurnResponse, Report,
-    ReportRequest, StartRequest, StartResponse, Turn, TurnRequest, TurnResponse,
+    ProbeArea, ReportRequest, StartRequest, StartResponse, Turn, TurnRequest, TurnResponse,
     Verdict,
 )
 
@@ -98,7 +98,18 @@ async def start(req: StartRequest):
     )
     if move.action == "end" or move.area is None:
         raise HTTPException(500, "No opening area could be selected.")
-    question = await questioner.ask(req.profile, req.archetype, move.area, False, [])
+    # Seed from what onboarding already told us, so the opening question builds on
+    # their description rather than asking them to repeat it.
+    if req.profile.targetCustomer:
+        checklist = engine.record_known(
+            checklist, ProbeArea.CUSTOMER_SPECIFICITY,
+            f"they said: {req.profile.targetCustomer}",
+        )
+    question = await questioner.ask(
+        req.profile, req.archetype, move.area, False, [],
+        known=engine.known_for(checklist, move.area),
+        established=engine.established(checklist),
+    )
     return StartResponse(
         reply=Message(id="m0", role="ai", text=question, area=move.area,
                       hint=AREA_HINTS.get(move.area),
@@ -128,6 +139,11 @@ async def turn(req: TurnRequest):
     checklist = engine.record_answer(
         req.checklist, area, result.verdict, missing=result.missing, quote=result.quote
     )
+    # Keep what they actually said, and credit any other area they covered along
+    # the way, so we never ask for something they have already volunteered.
+    checklist = engine.record_known(checklist, area, result.facts)
+    if result.alsoCovered:
+        checklist = engine.record_volunteered(checklist, result.alsoCovered, result.facts)
     turn_number = len(req.transcript)
     move = engine.decide_next(
         checklist, req.archetype, turn_number, engine.max_turns_for(req.depth),
@@ -154,6 +170,8 @@ async def turn(req: TurnRequest):
         suggested_followup=result.followup, missing=result.missing,
         unclear=result.verdict is Verdict.UNCLEAR,
         gap_fill=is_gap_fill,
+        known=engine.known_for(checklist, move.area),
+        established=engine.established(checklist),
     )
 
     return TurnResponse(

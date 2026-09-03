@@ -1,18 +1,41 @@
 "use client";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { ArrowUpRight, BookOpen, FileText, Plus, Settings, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { CountUp, Reveal, Stagger, StaggerItem } from "@/components/motion";
-import { Button, Divider, EmptyState, Index, Label, Skeleton, TONE, cn, toneForScore } from "@/components/ui";
-import { api } from "@/lib/api";
+import { Button, Divider, Index, Label, Skeleton, TONE, cn, toneForScore } from "@/components/ui";
+import { api, deleteAnalysis, unfinished } from "@/lib/api";
 import type { HistoryEntry } from "@/lib/types";
+import type { Depth } from "@/lib/report-types";
 
 const STAGE = { idea: "Idea", mvp: "Built", revenue: "Earning" } as const;
 
+const QUICK = [
+  { href: "/onboarding", label: "Start an analysis", icon: Plus },
+  { href: "/report/aiventra", label: "See a sample report", icon: FileText },
+  { href: "/settings", label: "Settings", icon: Settings },
+];
+
 export default function Dashboard() {
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
-  useEffect(() => { api.getHistory().then(setHistory); }, []);
+  const [draft, setDraft] = useState<{ name: string; answered: number; depth: Depth } | null>(null);
+
+  const refresh = useCallback(() => {
+    api.getHistory().then(setHistory);
+    setDraft(unfinished());
+  }, []);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  function remove(e: React.MouseEvent, h: HistoryEntry) {
+    // Inside a Link, so the click must not also navigate to the report.
+    e.preventDefault();
+    e.stopPropagation();
+    if (!window.confirm(`Delete the analysis for ${h.name}? This cannot be undone.`)) return;
+    deleteAnalysis(h.id);
+    refresh();
+  }
 
   const latest = history?.[0];
   const previous = history?.[1];
@@ -23,12 +46,35 @@ export default function Dashboard() {
       <Reveal>
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>
-            <Label>Workspace</Label>
-            <h1 className="mt-4 text-display font-medium text-ink-950 dark:text-ink-50">Analyses</h1>
+            <Label>Your workspace</Label>
+            <h1 className="mt-4 text-display font-medium text-ink-950 dark:text-ink-50">
+              Your analyses
+            </h1>
+            <p className="measure mt-3 text-base text-ink-600 dark:text-ink-400">
+              Every idea you have put through an interview lives here, with its report and
+              its score. Open one to read it again, or start a new one.
+            </p>
           </div>
           <Link href="/onboarding"><Button icon={<Plus size={14} />}>New analysis</Button></Link>
         </div>
       </Reveal>
+
+      {/* Picking up an interview you walked away from. */}
+      {draft && (
+        <Reveal>
+          <div className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-amber-600/30 bg-amber-600/[0.05] px-5 py-4">
+            <div>
+              <p className="text-sm font-medium text-ink-900 dark:text-ink-100">
+                You have an unfinished interview for {draft.name}
+              </p>
+              <p className="mt-0.5 text-sm text-ink-600 dark:text-ink-400">
+                {draft.answered} {draft.answered === 1 ? "question" : "questions"} answered so far.
+              </p>
+            </div>
+            <Link href="/interview"><Button size="sm" variant="secondary">Continue</Button></Link>
+          </div>
+        </Reveal>
+      )}
 
       {history === null ? (
         <div className="mt-16 space-y-4">
@@ -36,27 +82,44 @@ export default function Dashboard() {
           <Skeleton className="h-16 w-full" />
         </div>
       ) : history.length === 0 ? (
+        /* A first-time user used to be shown demo rows here. An honest empty
+           screen that tells them what to do is more useful than fake data. */
         <>
           <Divider className="mt-12" />
-          <EmptyState
-            title="Nothing here yet"
-            body="Run your first interview and you'll get a scored readiness report, with your own words as the evidence behind every claim."
-            action={<Link href="/onboarding"><Button>Start an analysis</Button></Link>}
-          />
+          <div className="py-16">
+            <h2 className="text-h1 font-medium text-ink-950 dark:text-ink-50">
+              You have not created an analysis yet
+            </h2>
+            <p className="measure mt-3 text-base leading-relaxed text-ink-600 dark:text-ink-400">
+              Start your first analysis to have your idea examined properly: whether the problem
+              is real, who else is solving it, how you could stand out, and what to work on
+              first. It takes about fifteen minutes, or five for the short version, and you do
+              not need an account.
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link href="/onboarding">
+                <Button size="lg" icon={<Plus size={15} />}>Start your first analysis</Button>
+              </Link>
+              <Link href="/report/aiventra">
+                <Button size="lg" variant="secondary" icon={<FileText size={15} />}>
+                  See a sample report first
+                </Button>
+              </Link>
+            </div>
+          </div>
         </>
       ) : (
         <>
-          {/* metrics as typography, not tiles */}
           <Stagger className="mt-16 grid grid-cols-12 gap-y-10" gap={0.07}>
             <StaggerItem className="col-span-6 lg:col-span-3">
-              <Label>Current readiness</Label>
+              <Label>Latest score</Label>
               <p className={cn("num mt-3 text-numeral font-medium", TONE[toneForScore(latest!.overall)].text)}>
                 <CountUp to={latest!.overall} />
               </p>
             </StaggerItem>
             {delta !== null && (
               <StaggerItem className="col-span-6 lg:col-span-3">
-                <Label>Change</Label>
+                <Label>Change since last</Label>
                 <p className={cn("num mt-3 text-numeral font-medium",
                   delta >= 0 ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400")}>
                   {delta >= 0 ? "+" : "−"}<CountUp to={Math.abs(delta)} />
@@ -83,18 +146,25 @@ export default function Dashboard() {
                   <div className="col-span-1 hidden lg:block">
                     <Index n={i + 1} className="transition-colors group-hover:text-ink-950 dark:group-hover:text-ink-100" />
                   </div>
-                  <div className="col-span-8 min-w-0 lg:col-span-7">
+                  <div className="col-span-7 min-w-0 lg:col-span-6">
                     <p className="text-h2 text-ink-950 transition-transform duration-300 group-hover:translate-x-1 dark:text-ink-50">
                       {h.name}
                     </p>
                     <p className="label mt-2">
-                      {h.date} · {STAGE[h.stage]} · {h.kind === "quick" ? "Quick overview" : "Full analysis"}
+                      {h.date} · {STAGE[h.stage]} · {h.kind === "quick" ? "Quick overview" : "Full analysis"} · Complete
                     </p>
                   </div>
-                  <div className="col-span-4 flex items-center justify-end gap-6 lg:col-span-4">
+                  <div className="col-span-5 flex items-center justify-end gap-5">
                     <span className={cn("num text-h1 font-medium", TONE[toneForScore(h.overall)].text)}>
                       {h.overall.toFixed(1)}
                     </span>
+                    <button
+                      onClick={(e) => remove(e, h)}
+                      aria-label={`Delete the analysis for ${h.name}`}
+                      className="grid h-7 w-7 place-items-center rounded text-ink-300 opacity-0 transition-all hover:bg-rose-600/10 hover:text-rose-700 focus:opacity-100 group-hover:opacity-100 dark:text-ink-700 dark:hover:text-rose-400"
+                    >
+                      <Trash2 size={14} />
+                    </button>
                     <ArrowUpRight size={16}
                       className="text-ink-300 transition-all duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-ink-950 dark:text-ink-700 dark:group-hover:text-ink-100" />
                   </div>
@@ -104,6 +174,26 @@ export default function Dashboard() {
           </Stagger>
         </>
       )}
+
+      <Divider className="mt-16" />
+      <div className="py-10">
+        <Label>Quick access</Label>
+        <div className="mt-5 flex flex-wrap gap-x-8 gap-y-3">
+          {QUICK.map((q) => (
+            <Link key={q.href} href={q.href}
+              className="inline-flex items-center gap-2 text-sm text-ink-600 transition-colors hover:text-ink-950 dark:text-ink-400 dark:hover:text-ink-100">
+              <q.icon size={14} /> {q.label}
+            </Link>
+          ))}
+          <span className="inline-flex items-center gap-2 text-sm text-ink-400 dark:text-ink-600">
+            <BookOpen size={14} /> Help is in the top bar
+          </span>
+        </div>
+        <p className="mt-6 text-xs leading-relaxed text-ink-400 dark:text-ink-600">
+          Your analyses are saved in this browser only. Clearing your browser data removes
+          them, and they will not appear on another device.
+        </p>
+      </div>
     </AppShell>
   );
 }

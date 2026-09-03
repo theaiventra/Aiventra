@@ -72,7 +72,7 @@ export default function Report({ params }: { params: { id: string } }) {
     <div className="min-h-screen">
       <header className="no-print sticky top-0 z-40 border-b border-ink-200 bg-ink-50/85 backdrop-blur-md dark:border-ink-800 dark:bg-ink-950/85">
         <div className="mx-auto flex h-14 max-w-app items-center justify-between px-6">
-          <Link href="/dashboard"><Logo size={22} /></Link>
+          <Link href="/" aria-label="Aiventra home"><Logo size={22} /></Link>
           <div className="flex items-center gap-2">
             <Link href={`/pitch/${params.id}`} className="hidden sm:block">
               <Button size="sm" icon={<Mic size={13} />}>Take the mock pitch</Button>

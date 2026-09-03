@@ -114,6 +114,60 @@ def record_answer(
     return out
 
 
+def established(checklist: list[AreaState]) -> str:
+    """Everything we already know, as a short briefing for the questioner.
+
+    This is what stops the interview feeling like a form: the next question is
+    written against what the founder has already said, not against a fixed list.
+    """
+    lines = [f"- {c.label}: {c.known}" for c in checklist if c.known]
+    return "\n".join(lines)
+
+
+def known_for(checklist: list[AreaState], area: ProbeArea) -> str:
+    for c in checklist:
+        if c.area is area:
+            return c.known
+    return ""
+
+
+def record_known(checklist: list[AreaState], area: ProbeArea, facts: str) -> list[AreaState]:
+    """Attach what we learned about an area, so later questions can build on it."""
+    if not facts:
+        return checklist
+    out: list[AreaState] = []
+    for c in checklist:
+        if c.area is area and not c.known:
+            out.append(c.model_copy(update={"known": facts[:200]}))
+        else:
+            out.append(c.model_copy())
+    return out
+
+
+def record_volunteered(
+    checklist: list[AreaState], areas: list[ProbeArea], facts: str = ""
+) -> list[AreaState]:
+    """Mark areas the founder covered while answering something else.
+
+    Only areas we have not yet asked about are marked. An area with a verdict has
+    already been through the evaluator, and that judgement is better evidence than
+    a passing mention. This is what stops the interview asking for a price the
+    founder named two questions ago.
+    """
+    targets = {a for a in areas}
+    out: list[AreaState] = []
+    for c in checklist:
+        if c.area in targets and c.verdict is None:
+            out.append(c.model_copy(update={
+                "verdict": Verdict.ANSWERED,
+                "known": facts[:200] or c.known,
+                "volunteered": True,
+            }))
+        else:
+            out.append(c.model_copy())
+    return out
+
+
 def decide_next(
     checklist: list[AreaState],
     archetype: str,
@@ -153,6 +207,16 @@ def decide_next(
         state = lookup.get(area)
         if state is not None and not has_usable_answer(state) and state.probeCount < MAX_PROBES_PER_AREA:
             return Move("fill_gap", area)
+
+    # Areas we marked covered from a passing mention, never actually asked about.
+    # Skipping them is right when the interview is already long; confirming them
+    # is right when there is budget left. A volunteered fact is weaker evidence
+    # than an answer to a direct question, and a hollow report section is worse
+    # than one extra question.
+    for area in priority:
+        state = lookup.get(area)
+        if state is not None and state.volunteered and state.probeCount == 0:
+            return Move("ask_new", area)
 
     return Move("end")
 

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button, ErrorState, Label, Logo, ProcessingState } from "@/components/ui";
@@ -74,7 +75,9 @@ export default function Analyzing() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="px-6 py-6"><Logo size={24} /></header>
+      <header className="px-6 py-6">
+        <Link href="/" aria-label="Aiventra home"><Logo size={24} /></Link>
+      </header>
       <div className="mx-auto flex w-full max-w-[460px] flex-1 flex-col justify-center px-6 pb-32">
         {error ? (
           <>

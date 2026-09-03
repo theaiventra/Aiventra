@@ -1,6 +1,7 @@
 "use client";
 import { CornerDownLeft, Keyboard, Mic, X } from "lucide-react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { VoiceBar } from "@/components/VoiceBar";
@@ -118,7 +119,7 @@ export default function Interview() {
       {/* header doubles as the progress indicator */}
       <header className="shrink-0 border-b border-ink-200 dark:border-ink-800">
         <div className="mx-auto flex h-14 max-w-[760px] items-center justify-between px-6">
-          <Logo size={22} />
+          <Link href="/" aria-label="Aiventra home"><Logo size={22} /></Link>
           <div className="flex items-center gap-3">
             <HelpPanel />
             {voice.enabled && (
