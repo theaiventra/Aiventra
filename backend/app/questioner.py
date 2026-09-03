@@ -29,6 +29,51 @@ FALLBACK: dict[ProbeArea, str] = {
 }
 
 
+# A real question, asked properly, is a sentence. Anything shorter than this is a
+# label or a fragment, not something a person can answer.
+MIN_WORDS = 6
+
+# Models like to prefix a line with the topic when the prompt is full of
+# "LABEL: value" lines. Taking the first line blindly turned those prefixes into
+# one-word questions like "Traction" or "Status".
+_PREFIXES = ("question:", "q:", "next question:", "follow-up:", "followup:")
+
+
+def _clean(text: str) -> str:
+    """Pull the actual question out of whatever the model returned.
+
+    Prefers the first line that is really a question. Returns "" when nothing
+    usable came back, so the caller falls back to a written question rather than
+    showing the founder a fragment.
+    """
+    lines = [ln.strip().strip('"').strip() for ln in (text or "").splitlines()]
+    lines = [ln for ln in lines if ln]
+
+    candidates = []
+    for ln in lines:
+        low = ln.lower()
+        for p in _PREFIXES:
+            if low.startswith(p):
+                ln = ln[len(p):].strip().strip('"')
+                break
+        # A bare "Topic:" prefix on the same line as the question.
+        if ":" in ln and "?" not in ln.split(":", 1)[0] and len(ln.split(":", 1)[0].split()) <= 3:
+            after = ln.split(":", 1)[1].strip()
+            if "?" in after:
+                ln = after
+        if ln:
+            candidates.append(ln)
+
+    questions = [ln for ln in candidates if "?" in ln and len(ln.split()) >= MIN_WORDS]
+    if questions:
+        return questions[0][:400]
+
+    # No proper question came back. A long statement is still better than a
+    # one-word label, but a fragment is not worth showing anyone.
+    long_enough = [ln for ln in candidates if len(ln.split()) >= MIN_WORDS]
+    return long_enough[0][:400] if long_enough else ""
+
+
 def _recent(transcript: list[Turn], n: int = 4) -> str:
     lines = []
     for t in transcript[-n:]:
@@ -52,8 +97,12 @@ async def ask(
     established: str = "",
 ) -> str:
     # A gap fill needs a fresh angle, so never reuse the earlier follow-up wording.
-    if is_follow_up and not gap_fill and suggested_followup.strip():
-        return suggested_followup.strip()
+    # The evaluator's suggestion is used only if it is a real question — otherwise
+    # we fall through and write one properly.
+    if is_follow_up and not gap_fill:
+        suggested = _clean(suggested_followup)
+        if suggested:
+            return suggested
 
     cfg = ARCHETYPES[archetype]
 
@@ -107,8 +156,13 @@ async def ask(
         "- Make it obvious what information would answer it.\n"
         "- Neutral and respectful. Never accuse, challenge or imply they are avoiding something.\n"
         "- Never say \"give me\" or demand numbers. Ask what they have found or measured.\n"
-        "- Under 35 words. No preamble, no commentary, no lists.\n"
-        "Output only the question itself."
+        "- Write ONE COMPLETE SENTENCE ending in a question mark, between 12 and 30 words.\n"
+        "  Never a label, a heading, or a fragment.\n"
+        "  Too short: \"Traction?\" / \"Status\" / \"Pricing?\" — these are not questions.\n"
+        "  Right: \"How many students have signed up or used it so far, even informally?\"\n"
+        "- Where it helps, add a short clause saying what an answer might look like.\n"
+        "Output the question and NOTHING else. No topic label, no heading, no preamble, "
+        "no quotation marks, no bullet points, and no blank line before it."
     )
     prompt = f"""STARTUP: {profile.name} — {profile.oneLiner}
 STAGE: {profile.stage} | CUSTOMER: {profile.targetCustomer or 'unspecified'}
@@ -124,7 +178,7 @@ RECENT EXCHANGE:
 
     try:
         text = await complete(prompt, system=system, max_tokens=120, temperature=0.6)
-        return text.strip().strip('"').split("\n")[0][:400] or FALLBACK[area]
+        return _clean(text) or FALLBACK[area]
     except NoAPIKey:
         raise  # misconfiguration must surface, not hide behind a canned question
     except Exception as e:
