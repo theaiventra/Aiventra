@@ -163,8 +163,11 @@ export function Select({ className, children, ...p }: React.SelectHTMLAttributes
 }
 
 export function Field({
-  label, hint, error, children, optional,
-}: { label: string; hint?: string; error?: string; children: React.ReactNode; optional?: boolean }) {
+  label, hint, example, error, children, optional,
+}: {
+  label: string; hint?: string; example?: string; error?: string;
+  children: React.ReactNode; optional?: boolean;
+}) {
   return (
     <label className="block">
       <span className="flex items-baseline justify-between gap-3">
@@ -173,6 +176,14 @@ export function Field({
       </span>
       {hint && <span className="mt-1 block text-xs text-ink-500">{hint}</span>}
       <div className="mt-2">{children}</div>
+      {/* A worked example teaches the shape of a good answer far faster than
+          instructions do. Shown always, not just on focus — people who are
+          unsure are exactly the ones who never focus the field. */}
+      {example && (
+        <span className="mt-1.5 block text-xs leading-relaxed text-ink-400 dark:text-ink-500">
+          Example: <span className="italic">{example}</span>
+        </span>
+      )}
       {error && (
         <motion.span
           initial={{ opacity: 0, y: -3 }} animate={{ opacity: 1, y: 0 }} transition={quick}

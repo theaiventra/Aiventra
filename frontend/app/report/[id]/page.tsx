@@ -3,6 +3,7 @@ import { ArrowRight, Mic } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { HelpPanel } from "@/components/Term";
 import { Dial, Radar } from "@/components/report/charts";
 import { Meta, Section } from "@/components/report/primitives";
 import {
@@ -76,6 +77,9 @@ export default function Report({ params }: { params: { id: string } }) {
             <Link href={`/pitch/${params.id}`} className="hidden sm:block">
               <Button size="sm" icon={<Mic size={13} />}>Take the mock pitch</Button>
             </Link>
+            {/* The report is the most jargon-dense screen in the product and was
+                the one screen with no way to look a word up. */}
+            <HelpPanel />
             <ThemeToggle />
           </div>
         </div>

@@ -191,6 +191,20 @@ export default function Interview() {
                 ) : (
                   <p className="text-lg leading-relaxed text-ink-900 dark:text-ink-100">{m.text}</p>
                 )}
+
+                {/* The backend has always sent these; the page was throwing them
+                    away. Shown only on the question being answered — on older
+                    questions they are noise, and the person has moved on. */}
+                {m.id === lastAi?.id && (
+                  <>
+                    {m.hint && (
+                      <p className="mt-2.5 text-sm leading-relaxed text-ink-500 dark:text-ink-500">
+                        {m.hint}
+                      </p>
+                    )}
+                    <Terms defs={m.terms} />
+                  </>
+                )}
               </div>
             )
           )}

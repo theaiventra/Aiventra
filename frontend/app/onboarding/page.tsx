@@ -31,9 +31,14 @@ export default function Onboarding() {
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const next: typeof errors = {};
-    if (!form.name.trim()) next.name = "Required.";
-    if (form.oneLiner.trim().length < 20) next.oneLiner = "One full sentence — the interview is built from this.";
-    if (!form.targetCustomer.trim()) next.targetCustomer = "Be specific. 'Students' is not a customer.";
+    // Error copy explains what to do next. The old version told people their
+    // answer was wrong ("'Students' is not a customer") before they had a chance
+    // to understand what was being asked.
+    if (!form.name.trim()) next.name = "Please add a name — a working one is fine.";
+    if (form.oneLiner.trim().length < 20)
+      next.oneLiner = "One full sentence, please — the whole interview is built from this.";
+    if (!form.targetCustomer.trim())
+      next.targetCustomer = "Please describe who would use it. Even a rough description helps.";
     if (Object.keys(next).length) { setErrors(next); return; }
     setLoading(true);
     saveSession({ profile: form, depth, transcript: [], checklist: [] });
@@ -53,7 +58,8 @@ export default function Onboarding() {
           Tell me about your startup
         </h1>
         <p className="mt-3 text-base text-ink-600 dark:text-ink-400">
-          Three things, then we start. Everything else comes out in the interview.
+          Three short questions, plus two optional ones. Everything else comes out in the
+          interview.
         </p>
 
         <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-500 dark:text-ink-500">
@@ -107,30 +113,57 @@ export default function Onboarding() {
         <Divider className="my-8" />
 
         <form onSubmit={submit} className="space-y-6">
-          <Field label="What is it called?" error={errors.name}>
-            <Input value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Aiventra" autoFocus />
+          <Field
+            label="What is your startup called?"
+            hint="A working name is fine if you have not decided yet."
+            error={errors.name}
+          >
+            <Input value={form.name} onChange={(e) => set("name", e.target.value)}
+              placeholder="Type the name here" autoFocus />
           </Field>
 
-          <Field label="What does it do, and for whom?" hint="One sentence. Plain language, no pitch voice." error={errors.oneLiner}>
+          {/* This used to ask "what does it do, and for whom?" — two questions in
+              one box, with the second one repeated in the next field. People
+              answered the audience here and then could not tell what the next
+              field wanted. One question per field now. */}
+          <Field
+            label="In one sentence, what does it do?"
+            hint="Explain it the way you would to a friend who knows nothing about it. No pitch language needed."
+            example="It helps final-year students find internships by matching their skills to open roles."
+            error={errors.oneLiner}
+          >
             <Textarea rows={3} value={form.oneLiner} onChange={(e) => set("oneLiner", e.target.value)}
-              placeholder="An AI startup consultant that interviews founders and produces an investor-readiness report." />
+              placeholder="Write one sentence about what your product does" />
           </Field>
 
-          <Field label="Who exactly would use it?" hint="One specific person, not a segment." error={errors.targetCustomer}>
+          <Field
+            label="Who would use it?"
+            hint="Describe the kind of person or company. The narrower you can be, the more useful the report."
+            example="Final-year engineering students applying for internships — more useful than just 'students'."
+            error={errors.targetCustomer}
+          >
             <Input value={form.targetCustomer} onChange={(e) => set("targetCustomer", e.target.value)}
-              placeholder="Pre-seed founders preparing to raise" />
+              placeholder="Describe who it is for" />
           </Field>
 
           <div className="grid gap-6 sm:grid-cols-2">
-            <Field label="Where are you now?">
+            {/* "Where are you now?" was read as a location question. */}
+            <Field label="How far along are you?">
               <Select value={form.stage} onChange={(e) => set("stage", e.target.value as Stage)}>
                 <option value="idea">Just an idea so far</option>
                 <option value="mvp">I have something built</option>
                 <option value="revenue">People are paying for it</option>
               </Select>
             </Field>
-            <Field label="Industry" optional>
-              <Input value={form.industry} onChange={(e) => set("industry", e.target.value)} placeholder="B2B SaaS" />
+            {/* "B2B SaaS" as a placeholder taught the wrong answer shape — it is a
+                business model, not an industry, and it is jargon. */}
+            <Field
+              label="What area is it in?"
+              hint="For example: education, healthcare, farming, finance, delivery."
+              optional
+            >
+              <Input value={form.industry} onChange={(e) => set("industry", e.target.value)}
+                placeholder="Leave blank if unsure" />
             </Field>
           </div>
 
