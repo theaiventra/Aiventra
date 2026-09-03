@@ -8,7 +8,7 @@ import { Button, Divider, EmptyState, Index, Label, Skeleton, TONE, cn, toneForS
 import { api } from "@/lib/api";
 import type { HistoryEntry } from "@/lib/types";
 
-const STAGE = { idea: "Idea", mvp: "MVP", revenue: "Revenue" } as const;
+const STAGE = { idea: "Idea", mvp: "Built", revenue: "Earning" } as const;
 
 export default function Dashboard() {
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);

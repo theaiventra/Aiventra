@@ -10,34 +10,63 @@ import logging
 
 from .config import get_settings
 from .model_client import NoAPIKey, complete_json
-from .models import AREA_INTENT, EvaluatorOutput, ProbeArea, Verdict
+from .models import AREA_INTENT, SPECULATIVE_AREAS, EvaluatorOutput, ProbeArea, Verdict
 from .verify import verify_quote
 
 log = logging.getLogger("aiventra.evaluator")
 
-SYSTEM = """You judge whether a startup founder actually answered an investor's question.
+SYSTEM = """You are reading a founder's answer to a question about their startup and
+deciding how complete it was. Your judgement decides whether we ask again, so be fair.
 
-You are strict. Founders hedge, and your job is to notice. Specifically:
-- "answered" — concrete and responsive. Named numbers, named people, named facts, or an honest specific description. It does NOT have to be a good answer, only a real one.
-- "vague" — responsive in shape but empty of substance. Adjectives instead of numbers ("a lot of interest", "great feedback"), generalities instead of specifics ("students", "businesses"), or claims with no basis given.
-- "dodged" — did not engage with what was asked. Answered a different question, pivoted to a pitch, or deflected.
-- "conceded" — honestly admitted they do not know, have not done it, or have no data. This is a GOOD outcome and must not be marked vague. Reward the honesty.
+Assume good faith. Most short or incomplete answers are not evasion — the person either
+did not understand the question, or genuinely does not have the information yet. Those
+are different things and must be labelled differently.
+
+- "answered" — responsive and specific enough to be useful. It does NOT have to be a good
+  answer or a complete one. If they gave a real, relevant response, this is the label.
+
+- "conceded" — they honestly said they do not know, have not researched it, have not
+  launched, or have not decided yet. This is a GOOD and useful answer. Never mark it
+  vague or dodged. We do not ask again.
+
+- "unclear" — their answer suggests they misread the question, or answered a different
+  question by accident. This means OUR wording was poor. Prefer this over "dodged"
+  whenever there is any doubt.
+
+- "vague" — on topic and clearly understood, but too general to be useful. Adjectives
+  where a specific would help ("a lot of interest"), or a broad category where a narrower
+  one was asked for. Only use this when they plainly understood and still stayed general.
+
+- "dodged" — they clearly understood, had something to say, and deliberately changed the
+  subject or refused. This should be RARE. If you are hesitating between "dodged" and
+  anything else, choose the other one.
 
 Output ONLY a JSON object, no prose and no code fences:
-{"verdict":"answered|vague|dodged|conceded","missing":"<=12 words on what was absent, empty if answered","quote":"exact substring of their answer showing the problem, empty if answered","followup":"one sharp question re-asking the same point, empty if answered or conceded"}
+{"verdict":"answered|conceded|unclear|vague|dodged","missing":"<=12 words, plainly stating what extra detail would help; empty if answered or conceded","quote":"exact substring of their answer, empty unless it illustrates the gap","followup":"one clear, courteous question asking about the same point again; empty if answered or conceded"}
 
-The "quote" MUST be copied character-for-character from the founder's answer. Never paraphrase it."""
+The "quote" MUST be copied character-for-character from their answer. Never paraphrase.
+The "followup" must never imply they avoided the question."""
 
 
 async def evaluate(question: str, answer: str, area: ProbeArea) -> EvaluatorOutput:
     s = get_settings()
-    prompt = f"""The investor asked about {AREA_INTENT[area]}.
+    speculative = area in SPECULATIVE_AREAS
+    extra = (
+        "\n\nIMPORTANT: this question asks about the future, so there is no correct answer and "
+        "no way to be precise. Any genuine attempt to describe a direction counts as "
+        "\"answered\", however broad or uncertain. If they say they have not thought that far "
+        "ahead, or are not sure, label it \"conceded\" \u2014 that is honest and useful. "
+        "Never label this question \"vague\" or \"dodged\"."
+        if speculative else ""
+    )
 
-QUESTION: {question}
+    prompt = f"""The question was about {AREA_INTENT[area]}.
 
-FOUNDER'S ANSWER: {answer}
+QUESTION ASKED: {question}
 
-Judge the answer."""
+THEIR ANSWER: {answer}
+
+Label the answer.{extra}"""
 
     try:
         data = await complete_json(
@@ -60,6 +89,11 @@ Judge the answer."""
         log.warning("evaluator returned unknown verdict %r, defaulting to VAGUE", raw_verdict)
         return _fallback(answer)
 
+    # A forward-looking question cannot be answered wrongly. Enforce it here as
+    # well as in the prompt, so a stray model output cannot penalise the founder.
+    if speculative and verdict in (Verdict.PARTIAL, Verdict.DODGED):
+        verdict = Verdict.ANSWERED
+
     # A quote that is not verbatim is dropped. The verdict survives.
     quote = verify_quote(str(data.get("quote", "")), answer) or ""
 
@@ -72,9 +106,11 @@ Judge the answer."""
 
 
 def _fallback(answer: str) -> EvaluatorOutput:
+    """On failure, ask again politely rather than accusing anyone of anything.
+    UNCLEAR (not VAGUE) is the safe default: it rephrases instead of pressing."""
     return EvaluatorOutput(
-        verdict=Verdict.VAGUE,
-        missing="could not verify that answer",
+        verdict=Verdict.UNCLEAR,
+        missing="could not read that answer clearly",
         quote="",
-        followup="Let me put that differently — can you give me something concrete? A number, a name, or a specific example.",
+        followup="Sorry, let me put that a different way. Could you say a bit more about this?",
     )

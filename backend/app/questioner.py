@@ -8,14 +8,24 @@ from .model_client import NoAPIKey, complete
 log = logging.getLogger("aiventra.questioner")
 
 FALLBACK: dict[ProbeArea, str] = {
-    ProbeArea.PROBLEM_EVIDENCE: "What problem are you solving, and how do you know it is real?",
-    ProbeArea.CUSTOMER_SPECIFICITY: "Describe one specific person who would use this next week.",
-    ProbeArea.WHY_NOW: "Why does this need to exist now rather than three years ago?",
-    ProbeArea.FREE_SUBSTITUTE: "Why would someone pay for this instead of using a free tool or doing nothing?",
-    ProbeArea.TRACTION: "What traction do you have? Give me numbers.",
-    ProbeArea.BUSINESS_MODEL: "Who pays, how much, and how often?",
-    ProbeArea.MOAT: "What stops a competitor copying this next week?",
-    ProbeArea.FOUNDER_FIT: "Why you? What do you know that others building this would not?",
+    ProbeArea.PROBLEM_EVIDENCE:
+        "What problem does your product solve, and have you spoken to anyone who has it?",
+    ProbeArea.CUSTOMER_SPECIFICITY:
+        "Who is your product for? A specific description is more useful than a broad category.",
+    ProbeArea.WHY_NOW:
+        "Why is now a good time to build this? Something may have changed recently that makes it possible or needed.",
+    ProbeArea.FREE_SUBSTITUTE:
+        "If your product did not exist, what would your target customers most likely do instead?",
+    ProbeArea.TRACTION:
+        "If you have measured any early results so far, what numbers do you have?",
+    ProbeArea.BUSINESS_MODEL:
+        "How would the product make money? It helps to know who pays, roughly how much, and how often.",
+    ProbeArea.MOAT:
+        "If a competitor set out to build the same thing, what would make it hard for them to match you?",
+    ProbeArea.LONG_TERM_VISION:
+        "Looking ahead 5\u201310 years, what change would you like your company to create in the industry you're building for?",
+    ProbeArea.FOUNDER_FIT:
+        "What is your background with this problem, and what do you understand about it that someone new might not?",
 }
 
 
@@ -36,21 +46,50 @@ async def ask(
     transcript: list[Turn],
     suggested_followup: str = "",
     missing: str = "",
+    unclear: bool = False,
+    gap_fill: bool = False,
 ) -> str:
-    if is_follow_up and suggested_followup.strip():
+    # A gap fill needs a fresh angle, so never reuse the earlier follow-up wording.
+    if is_follow_up and not gap_fill and suggested_followup.strip():
         return suggested_followup.strip()
 
     cfg = ARCHETYPES[archetype]
-    mode = (
-        f"They just gave a weak answer. What was missing: {missing or 'specifics'}. "
-        "Re-ask the SAME point harder and more specifically. Do not move on."
-        if is_follow_up
-        else f"Ask a new question probing: {AREA_INTENT[area]}."
-    )
+
+    if gap_fill:
+        # We asked once and got nothing usable. Come back with the plainest
+        # possible version and say why we are asking again.
+        mode = (
+            "You asked about this earlier and did not get enough to work with. Ask again in the "
+            "simplest possible words, from a different angle, with a concrete example of an answer "
+            "that would help. Make it easy to answer in one sentence. Do not imply they failed to "
+            "answer properly."
+        )
+    elif is_follow_up and unclear:
+        # They misread the question. That is a problem with our wording, not their
+        # answer, so rephrase rather than pressing the same words harder.
+        mode = (
+            "Their answer suggests the question was not clear to them. Ask the SAME thing again, "
+            "but reworded more plainly and concretely, with a short example of the kind of answer "
+            "that would help. Do not imply they avoided anything."
+        )
+    elif is_follow_up:
+        mode = (
+            f"Their answer was responsive but light on detail. What would help: {missing or 'something more specific'}. "
+            "Ask about the same point again, more specifically, and make clear what kind of detail is useful. "
+            "Stay courteous — they may simply not have the information."
+        )
+    else:
+        mode = f"Ask a new question about: {AREA_INTENT[area]}."
+
     system = (
-        f"You are conducting a startup interview. Your persona: {cfg['voice']}\n"
-        "Ask exactly ONE question. No preamble, no commentary, no lists. "
-        "Under 35 words. Output only the question itself."
+        f"You are interviewing a founder about their startup. Your manner: {cfg['voice']}\n\n"
+        "Write exactly ONE question. Rules:\n"
+        "- Plain English. No jargon, no startup slang, no sarcasm.\n"
+        "- Make it obvious what information would answer it.\n"
+        "- Neutral and respectful. Never accuse, challenge or imply they are avoiding something.\n"
+        "- Never say \"give me\" or demand numbers. Ask what they have found or measured.\n"
+        "- Under 35 words. No preamble, no commentary, no lists.\n"
+        "Output only the question itself."
     )
     prompt = f"""STARTUP: {profile.name} — {profile.oneLiner}
 STAGE: {profile.stage} | CUSTOMER: {profile.targetCustomer or 'unspecified'}

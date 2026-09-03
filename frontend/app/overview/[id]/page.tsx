@@ -10,7 +10,7 @@ import {
 import { loadSession } from "@/lib/api";
 import type { QuickReport } from "@/lib/report-types";
 
-const STAGE = { idea: "Idea stage", mvp: "MVP", revenue: "Revenue" } as const;
+const STAGE = { idea: "Just an idea", mvp: "Something built", revenue: "People paying" } as const;
 
 export default function Overview({ params }: { params: { id: string } }) {
   const [report, setReport] = useState<QuickReport | null>(null);

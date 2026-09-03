@@ -6,13 +6,14 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
-from . import analyst, engine, evaluator, investor, pdf, pitch, questioner
+from . import analyst, engine, evaluator, glossary, investor, pdf, pitch, questioner
 from .config import get_settings
 from .model_client import AllModelsFailed, NoAPIKey
 from .models import (
-    AREA_LABELS, ARCHETYPES, InvestorRequest, Message, PitchDebrief, QuickReport,
+    AREA_HINTS, AREA_LABELS, ARCHETYPES, InvestorRequest, Message, PitchDebrief, QuickReport,
     PitchDebriefRequest, PitchTurnRequest, PitchTurnResponse, Report,
     ReportRequest, StartRequest, StartResponse, Turn, TurnRequest, TurnResponse,
+    Verdict,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -70,6 +71,12 @@ async def _all_failed(_: Request, exc: AllModelsFailed):
     )
 
 
+@app.get("/api/glossary")
+async def get_glossary():
+    """Every business term the product uses, in plain English. Powers the help panel."""
+    return {"terms": glossary.all_terms()}
+
+
 @app.get("/health")
 async def health():
     return {
@@ -93,7 +100,9 @@ async def start(req: StartRequest):
         raise HTTPException(500, "No opening area could be selected.")
     question = await questioner.ask(req.profile, req.archetype, move.area, False, [])
     return StartResponse(
-        reply=Message(id="m0", role="ai", text=question, area=move.area),
+        reply=Message(id="m0", role="ai", text=question, area=move.area,
+                      hint=AREA_HINTS.get(move.area),
+                      terms=glossary.terms_for(move.area)),
         checklist=checklist,
     )
 
@@ -135,19 +144,25 @@ async def turn(req: TurnRequest):
             checklist=checklist, done=True, turnNumber=turn_number,
         )
 
-    is_follow_up = move.action == "follow_up"
+    is_gap_fill = move.action == "fill_gap"
+    is_follow_up = move.action in ("follow_up", "fill_gap")
     transcript = list(req.transcript)
     transcript[-1] = current.model_copy(update={"answer": req.answer, "verdict": result.verdict})
 
     question = await questioner.ask(
         req.profile, req.archetype, move.area, is_follow_up, transcript,
         suggested_followup=result.followup, missing=result.missing,
+        unclear=result.verdict is Verdict.UNCLEAR,
+        gap_fill=is_gap_fill,
     )
 
     return TurnResponse(
         reply=Message(
             id=f"m{turn_number}", role="ai", text=question, area=move.area,
             isFollowUp=is_follow_up, verdict=result.verdict, missing=result.missing or None,
+            hint=AREA_HINTS.get(move.area),
+            terms=glossary.terms_for(move.area),
+            isGapFill=is_gap_fill,
         ),
         checklist=checklist, done=False, turnNumber=turn_number,
     )

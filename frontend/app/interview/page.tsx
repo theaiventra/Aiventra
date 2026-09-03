@@ -4,24 +4,30 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { VoiceBar } from "@/components/VoiceBar";
+import { HelpPanel, Terms } from "@/components/Term";
 import { Button, ErrorState, Logo, Progress, Skeleton, Textarea, cn } from "@/components/ui";
 import { ApiError, api, loadSession, saveSession } from "@/lib/api";
 import { useVoice } from "@/lib/useVoice";
 import type { AreaState, Message, StartupProfile, Turn, Verdict } from "@/lib/types";
 import type { Depth } from "@/lib/report-types";
 
+/* Labels describe the ANSWER, never the person. "Dodged" is deliberately gone —
+   an incomplete answer is usually an unclear question, and saying so was making
+   people feel accused. */
 const VERDICT: Record<Verdict, { label: string; cls: string }> = {
-  answered: { label: "Answered", cls: "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-400" },
-  vague: { label: "Too vague", cls: "bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400" },
-  dodged: { label: "Dodged", cls: "bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-400" },
-  conceded: { label: "Noted", cls: "bg-ink-100 text-ink-600 dark:bg-ink-900 dark:text-ink-400" },
+  answered: { label: "Got it", cls: "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-400" },
+  vague: { label: "A bit more detail would help", cls: "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-400" },
+  unclear: { label: "Let me rephrase that", cls: "bg-ink-100 text-ink-700 dark:bg-ink-900 dark:text-ink-300" },
+  conceded: { label: "Noted \u2014 that's useful to know", cls: "bg-ink-100 text-ink-600 dark:bg-ink-900 dark:text-ink-400" },
+  dodged: { label: "Let's come back to this", cls: "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-400" },
 };
 
 const DOT: Record<Verdict, string> = {
   answered: "bg-emerald-600 dark:bg-emerald-500",
   vague: "bg-amber-600 dark:bg-amber-500",
-  dodged: "bg-rose-600 dark:bg-rose-500",
+  unclear: "bg-ink-300 dark:bg-ink-700",
   conceded: "bg-ink-400 dark:bg-ink-600",
+  dodged: "bg-amber-600 dark:bg-amber-500",
 };
 
 export default function Interview() {
@@ -114,6 +120,7 @@ export default function Interview() {
         <div className="mx-auto flex h-14 max-w-[760px] items-center justify-between px-6">
           <Logo size={22} />
           <div className="flex items-center gap-3">
+            <HelpPanel />
             {voice.enabled && (
               <button
                 onClick={() => void voice.toggle()}
@@ -233,7 +240,7 @@ export default function Interview() {
                     Answer out loud
                   </span>
                   <span className="mt-0.5 block text-sm text-ink-500 dark:text-ink-400">
-                    The interviewer reads each question and listens for your answer. Closer to a real meeting, and faster than typing.
+                    Each question is read aloud and it listens for your answer. Usually faster than typing.
                   </span>
                 </span>
               </button>
@@ -249,7 +256,7 @@ export default function Interview() {
               <Textarea
                 rows={3} value={draft} onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); }}
-                placeholder="Answer in your own words. Vague answers get followed up."
+                placeholder="Answer in your own words. If you are not sure or have not looked into it yet, saying so is a useful answer."
                 disabled={thinking || messages.length === 0}
                 aria-label="Your answer"
               />

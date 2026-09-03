@@ -202,7 +202,7 @@ Return JSON:
     return PitchDebrief(
         survived=bool(data.get("survived", False)),
         score=score,
-        verdict=c(data.get("verdict")) or "Not enough was said in the meeting to judge the performance.",
+        verdict=c(data.get("verdict")) or "The meeting was short, so this is a light read \u2014 the most useful thing now is to run it again and answer at more length.",
         handledWell=clean_list(data.get("handledWell"), 3),
         struggledWith=clean_list(data.get("struggledWith"), 3),
         moments=moments,

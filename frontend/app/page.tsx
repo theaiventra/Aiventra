@@ -5,15 +5,16 @@ import Link from "next/link";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CountUp, Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { Button, Divider, Index, Label, Logo, cn } from "@/components/ui";
+import { HelpPanel } from "@/components/Term";
 import { enter } from "@/lib/motion";
 
 const PRINCIPLES = [
-  { n: 1, t: "It follows up when you dodge",
-    b: "A general assistant takes your first answer and moves on. This names what was missing and asks again — twice, if it has to — then records that you conceded." },
+  { n: 1, t: "It asks again when something is missing",
+    b: "A general assistant takes your first answer and moves on. This tells you what extra detail would help and asks once more. If you have not looked into something yet, saying so is a perfectly good answer." },
   { n: 2, t: "It cannot invent a number about you",
     b: "Any figure absent from your transcript is stripped server-side before the report exists. Not a tendency. A guarantee." },
   { n: 3, t: "It ends, and it scores you",
-    b: "Eight areas, each with reasoning and a confidence level, and a ranked list of what to fix first. You know when you are done." },
+    b: "Each area gets a score with the reasoning behind it, and you get a ranked list of what to fix first. You always know when you are finished." },
 ];
 
 export default function Landing() {
@@ -24,6 +25,7 @@ export default function Landing() {
         <div className="mx-auto flex h-14 max-w-wide items-center justify-between px-6 lg:px-10">
           <Logo size={22} />
           <div className="flex items-center gap-4">
+            <HelpPanel />
             <ThemeToggle />
             <Link href="/login" className="hidden text-sm text-ink-500 transition-colors hover:text-ink-950 dark:hover:text-ink-100 sm:block">
               Sign in
@@ -56,9 +58,9 @@ export default function Landing() {
                 transition={{ ...enter, delay: 0.14 }}
                 className="measure mt-8 text-lead text-ink-600 dark:text-ink-400"
               >
-                Fifteen minutes of being properly interrogated about your startup.
-                You get a scored readiness report that quotes your own words back as evidence,
-                and tells you exactly where you would be taken apart.
+                Answer some questions about your idea and get a written report on where it is
+                strong, where it is weak, and what to do next. No business background needed —
+                anything you might not know is explained as you go.
               </motion.p>
 
               <motion.div
@@ -105,9 +107,9 @@ export default function Landing() {
               Most AI accepts your first answer.
             </h2>
             <p className="mt-5 text-base text-ink-600 dark:text-ink-400">
-              Ask a chatbot to grill you and it will — politely, once per topic. Real investors
-              hear the hedge and stay on it until you produce a number or admit you don&rsquo;t
-              have one.
+              Ask a chatbot to review your startup and it takes whatever you say at face value.
+              A good advisor notices when something important is missing and asks about it —
+              once more, clearly, without making you feel caught out.
             </p>
             <p className="mt-4 text-base text-ink-600 dark:text-ink-400">
               That is the entire product.
@@ -135,10 +137,10 @@ export default function Landing() {
                 <StaggerItem>
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="rounded-full bg-amber-50 px-2 py-[3px] font-mono text-mono-sm uppercase text-amber-900 dark:bg-amber-500/10 dark:text-amber-300">
-                      Too vague
+                      A bit more detail would help
                     </span>
                     <span className="text-xs text-ink-500">
-                      no evidence it was observed rather than assumed
+                      whether anyone has been spoken to about it
                     </span>
                   </div>
                   <div className="mt-3 border-l-2 border-amber-500 pl-5">
@@ -153,6 +155,56 @@ export default function Landing() {
             </div>
           </Reveal>
         </div>
+      </section>
+
+      <Divider />
+
+      {/* ---------- how it works: four steps, scannable in seconds ---------- */}
+      <section id="how" className="mx-auto max-w-wide px-6 py-24 lg:px-10">
+        <Reveal>
+          <div className="grid grid-cols-12 gap-x-10 gap-y-6">
+            <div className="col-span-12 lg:col-span-4">
+              <Label>How it works</Label>
+              <h2 className="mt-5 text-h1 text-ink-950 dark:text-ink-50">
+                Four steps, about fifteen minutes.
+              </h2>
+              <p className="measure mt-5 text-base text-ink-600 dark:text-ink-400">
+                Built for first-time founders and students as much as for people who have done
+                this before. If a question uses a word you have not met, tap it and the meaning
+                appears there and then.
+              </p>
+            </div>
+
+            <div className="col-span-12 lg:col-span-7 lg:col-start-6">
+              <Stagger className="divide-y divide-ink-200 dark:divide-ink-800" gap={0.07}>
+                {[
+                  { n: 1, t: "Tell us about your idea",
+                    b: "Three short fields: what it is, who it is for, and where you are now. No account needed." },
+                  { n: 2, t: "Answer some questions",
+                    b: "About the problem, the people you are building for, and anything you have found out so far. Type or speak. \u201cI have not looked into that yet\u201d is a fine answer." },
+                  { n: 3, t: "We read what you said",
+                    b: "Only your own answers are used. Nothing is invented, and no number appears in your report unless you said it." },
+                  { n: 4, t: "You get a written report",
+                    b: "A score for each area with the reasoning behind it, the main risks, and a ranked list of what to do first." },
+                ].map((s) => (
+                  <StaggerItem key={s.n}>
+                    <div className="flex gap-6 py-6">
+                      <Index n={s.n} className="mt-1 shrink-0" />
+                      <div>
+                        <h3 className="text-h3 text-ink-950 dark:text-ink-50">{s.t}</h3>
+                        <p className="mt-1.5 text-sm leading-relaxed text-ink-600 dark:text-ink-400">{s.b}</p>
+                      </div>
+                    </div>
+                  </StaggerItem>
+                ))}
+              </Stagger>
+
+              <p className="mt-6 text-sm text-ink-500">
+                Prefer something quicker? There is a five-minute version with six questions.
+              </p>
+            </div>
+          </div>
+        </Reveal>
       </section>
 
       <Divider />

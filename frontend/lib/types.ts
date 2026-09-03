@@ -1,6 +1,6 @@
 export type Stage = "idea" | "mvp" | "revenue";
 
-export type Verdict = "answered" | "vague" | "dodged" | "conceded";
+export type Verdict = "answered" | "vague" | "unclear" | "conceded" | "dodged";
 
 export type ProbeArea =
   | "problem_evidence"
@@ -10,6 +10,7 @@ export type ProbeArea =
   | "traction"
   | "business_model"
   | "moat"
+  | "long_term_vision"
   | "founder_fit";
 
 export interface StartupProfile {
@@ -44,6 +45,12 @@ export interface Message {
   isFollowUp?: boolean;
   verdict?: Verdict;
   missing?: string;
+  /** Short guidance on what kind of answer helps. */
+  hint?: string;
+  /** Plain-English definitions for business words in this question. */
+  terms?: { term: string; meaning: string; example?: string }[];
+  /** True when we are returning to an area so the report can cover it properly. */
+  isGapFill?: boolean;
 }
 
 export interface CategoryScore {

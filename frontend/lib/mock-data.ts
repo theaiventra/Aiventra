@@ -8,6 +8,7 @@ export const AREAS: { area: ProbeArea; label: string }[] = [
   { area: "traction", label: "Traction" },
   { area: "business_model", label: "Business model" },
   { area: "moat", label: "Moat" },
+  { area: "long_term_vision", label: "Long-term vision" },
   { area: "founder_fit", label: "Founder fit" },
 ];
 
@@ -33,17 +34,17 @@ export const INTERVIEW_SCRIPT: {
   missing?: string;
 }[] = [
   {
-    question: "Let's start with the problem. What are you solving, and who has it?",
+    question: "What problem does your product solve, and have you spoken to anyone who has it?",
     area: "problem_evidence",
     verdict: "vague",
-    missing: "no evidence the problem was observed rather than assumed",
+    missing: "whether anyone has been spoken to about it",
   },
   {
     question: "You said founders 'struggle to prepare'. How do you know that — who have you actually watched struggle?",
     area: "problem_evidence",
     isFollowUp: true,
     verdict: "conceded",
-    missing: "no founder interviews completed yet",
+    missing: "no interviews done yet",
   },
   {
     question: "Understood. Let's be precise about who this is for. Not 'founders' — describe one specific person who would use this next week.",
@@ -51,10 +52,10 @@ export const INTERVIEW_SCRIPT: {
     verdict: "answered",
   },
   {
-    question: "Why does this need to exist now? What changed that made it possible or necessary this year?",
+    question: "Why is now a good time for this? Something may have changed in technology, cost or how founders work.",
     area: "why_now",
     verdict: "vague",
-    missing: "described capability, not a change in the world",
+    missing: "what has changed for founders recently",
   },
   {
     question: "That explains why it's buildable, not why now. What changed for the founder — is this problem worse in 2026 than it was in 2023?",
@@ -63,17 +64,17 @@ export const INTERVIEW_SCRIPT: {
     verdict: "answered",
   },
   {
-    question: "Here's the one I care most about. A founder can open ChatGPT right now and ask it to grill them like a VC. Why would they pay you instead?",
+    question: "If your product did not exist, what would founders most likely do instead? For example, use a free AI tool, ask a mentor, or prepare on their own.",
     area: "free_substitute",
     verdict: "vague",
-    missing: "asserted the tool is 'generic' without testing the claim",
+    missing: "whether the comparison has been tried",
   },
   {
     question: "You've said ChatGPT is 'generic'. Have you actually run that comparison — same startup, both tools, side by side?",
     area: "free_substitute",
     isFollowUp: true,
     verdict: "conceded",
-    missing: "comparison never run",
+    missing: "comparison not yet run",
   },
   {
     question: "Fair. What traction do you have — users, waitlist, anyone who has used a prototype?",
@@ -81,13 +82,13 @@ export const INTERVIEW_SCRIPT: {
     verdict: "answered",
   },
   {
-    question: "Who pays, how much, and how often? Be specific about the billing shape.",
+    question: "How would this make money? It helps to know who pays, roughly how much, and how often.",
     area: "business_model",
     verdict: "vague",
-    missing: "subscription pricing proposed against an episodic need",
+    missing: "how often a founder would need this",
   },
   {
-    question: "Founders raise once every 18 months or so. You're proposing a monthly subscription against a need that spikes and vanishes. How does that work?",
+    question: "How often do you expect a founder to need this? That affects whether a subscription or a one-off price fits better.",
     area: "business_model",
     isFollowUp: true,
     verdict: "answered",
@@ -96,10 +97,15 @@ export const INTERVIEW_SCRIPT: {
     question: "What stops a competitor — or OpenAI — from shipping this next Tuesday?",
     area: "moat",
     verdict: "vague",
-    missing: "named a data asset that is not yet proprietary",
+    missing: "what a competitor could not easily copy",
   },
   {
-    question: "Last one. Why you? What do you know about this problem that most people building it wouldn't?",
+    question: "Looking ahead 5\u201310 years, what change would you like your company to create in the industry you're building for?",
+    area: "long_term_vision",
+    verdict: "answered",
+  },
+  {
+    question: "Last one. What is your background with this problem, and what do you understand about it that someone new might not?",
     area: "founder_fit",
     verdict: "answered",
   },
