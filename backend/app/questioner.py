@@ -2,8 +2,16 @@
 has already decided which area to ask about and whether this is a follow-up."""
 import logging
 
+from typing import NamedTuple
+
 from .models import AREA_INTENT, ARCHETYPES, ProbeArea, StartupProfile, Turn
-from .model_client import NoAPIKey, complete
+from .model_client import NoAPIKey, complete_json
+
+
+class Ask(NamedTuple):
+    """A question plus the answers a founder can tap instead of typing."""
+    question: str
+    options: list[str]
 
 log = logging.getLogger("aiventra.questioner")
 
@@ -74,6 +82,99 @@ def _clean(text: str) -> str:
     return long_enough[0][:400] if long_enough else ""
 
 
+# Written options, used when the model is unavailable or returns nothing usable.
+# Deliberately category-level: none of them contains a number or a claim the
+# founder has not made.
+FALLBACK_OPTIONS: dict[ProbeArea, list[str]] = {
+    ProbeArea.PROBLEM_EVIDENCE: [
+        "I have this problem myself",
+        "I have spoken to people who have it",
+        "I have seen it happen but not asked anyone yet",
+        "It is mostly an assumption so far",
+    ],
+    ProbeArea.CUSTOMER_SPECIFICITY: [
+        "One narrow group I can describe",
+        "A few different groups",
+        "Anyone with this problem",
+        "I have not narrowed it down yet",
+    ],
+    ProbeArea.WHY_NOW: [
+        "The technology only recently made it possible",
+        "Costs have come down",
+        "A rule or policy changed",
+        "Nothing in particular has changed",
+    ],
+    ProbeArea.FREE_SUBSTITUTE: [
+        "They use a free tool",
+        "They pay for something else",
+        "They do it manually",
+        "They put up with it and do nothing",
+    ],
+    ProbeArea.TRACTION: [
+        "People are paying",
+        "People are using it but not paying",
+        "Some people have signed up or shown interest",
+        "Nothing yet, it is not launched",
+    ],
+    ProbeArea.BUSINESS_MODEL: [
+        "A subscription",
+        "A one-off payment",
+        "Free for users, someone else pays",
+        "I have not decided yet",
+    ],
+    ProbeArea.MOAT: [
+        "Information we build up over time",
+        "A partnership or access others do not have",
+        "Something technically hard to copy",
+        "Nothing yet, honestly",
+    ],
+    ProbeArea.LONG_TERM_VISION: [
+        "Change how this whole process works",
+        "Make it affordable for people priced out today",
+        "Become the standard tool in this industry",
+        "I have not thought that far ahead",
+    ],
+    ProbeArea.FOUNDER_FIT: [
+        "I have lived this problem",
+        "I have worked in this industry",
+        "I researched it and found it interesting",
+        "I am new to it and learning",
+    ],
+}
+
+# Always offered, whatever the model produces. The first keeps an honest gap
+# honest; the second stops the options from becoming a cage.
+CONCEDE = "I have not looked into this yet"
+FREEFORM = "Something else — let me type it"
+
+
+def _options(raw, area: ProbeArea) -> list[str]:
+    """Clean model-written options, then guarantee the two escape hatches.
+
+    Any option containing a digit is dropped. A tapped option becomes the
+    founder's answer in the transcript, and the report treats the transcript as
+    their own words, so an option may never invent a figure for them.
+    """
+    out: list[str] = []
+    for o in (raw or [])[:5]:
+        text = " ".join(str(o).split()).strip(' ".')
+        if not text or any(ch.isdigit() for ch in text):
+            continue
+        if len(text.split()) > 12 or text.lower() in {x.lower() for x in out}:
+            continue
+        out.append(text[:80])
+
+    if len(out) < 2:
+        out = list(FALLBACK_OPTIONS.get(area, []))
+
+    out = out[:4]
+    if not any(o.lower().startswith("i have not") or "not decided" in o.lower()
+               or "nothing yet" in o.lower() for o in out):
+        out.append(CONCEDE)
+    out.append(FREEFORM)
+    return out
+
+
 def _recent(transcript: list[Turn], n: int = 4) -> str:
     lines = []
     for t in transcript[-n:]:
@@ -102,7 +203,9 @@ async def ask(
     if is_follow_up and not gap_fill:
         suggested = _clean(suggested_followup)
         if suggested:
-            return suggested
+            # A follow-up asks for detail we do not have, so canned options would
+            # be guesses. Only the honest ones are offered.
+            return Ask(suggested, [CONCEDE, FREEFORM])
 
     cfg = ARCHETYPES[archetype]
 
@@ -160,9 +263,17 @@ async def ask(
         "  Never a label, a heading, or a fragment.\n"
         "  Too short: \"Traction?\" / \"Status\" / \"Pricing?\" — these are not questions.\n"
         "  Right: \"How many students have signed up or used it so far, even informally?\"\n"
-        "- Where it helps, add a short clause saying what an answer might look like.\n"
-        "Output the question and NOTHING else. No topic label, no heading, no preamble, "
-        "no quotation marks, no bullet points, and no blank line before it."
+        "- Where it helps, add a short clause saying what an answer might look like.\n\n"
+        "Then give 3 or 4 likely answers they could tap instead of typing. Rules for those:\n"
+        "- Short. Under 10 words each. Written in the founder's own voice, starting \"I\" or "
+        "\"They\" or \"We\" where it reads naturally.\n"
+        "- Specific to THIS business, not generic.\n"
+        "- They must cover genuinely different answers, including the unflattering one. If "
+        "\"nobody has used it yet\" is a real possibility, offer it.\n"
+        "- NEVER include a number, a figure, a price or a date. Tapping one makes it their "
+        "answer, and putting a number they never said into their own words is forbidden.\n"
+        "- Never make one option obviously the 'right' one.\n\n"
+        'Output ONLY this JSON: {"question":"...","options":["...","...","..."]}'
     )
     prompt = f"""STARTUP: {profile.name} — {profile.oneLiner}
 STAGE: {profile.stage} | CUSTOMER: {profile.targetCustomer or 'unspecified'}
@@ -177,10 +288,11 @@ RECENT EXCHANGE:
 {mode}"""
 
     try:
-        text = await complete(prompt, system=system, max_tokens=120, temperature=0.6)
-        return _clean(text) or FALLBACK[area]
+        data = await complete_json(prompt, system=system, max_tokens=400, temperature=0.6) or {}
+        question = _clean(str(data.get("question", ""))) or FALLBACK[area]
+        return Ask(question, _options(data.get("options"), area))
     except NoAPIKey:
         raise  # misconfiguration must surface, not hide behind a canned question
     except Exception as e:
         log.warning("questioner failed, using fallback for %s: %s", area, e)
-        return FALLBACK[area]
+        return Ask(FALLBACK[area], _options(None, area))

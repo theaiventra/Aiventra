@@ -81,6 +81,9 @@ export const api = {
     checklist: AreaState[];
     transcript: Turn[];
     answer: string;
+    /** Consecutive requests to explain this question, so the backend can stop
+        explaining and reword instead. */
+    helpCount?: number;
   }) {
     return request<TurnResult>("/api/interview/turn", {
       archetype: "seed_vc",

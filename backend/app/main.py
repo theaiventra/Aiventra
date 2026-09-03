@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
-from . import analyst, engine, evaluator, glossary, investor, pdf, pitch, questioner
+from . import analyst, engine, evaluator, explain, glossary, investor, pdf, pitch, questioner
 from .config import get_settings
 from .model_client import AllModelsFailed, NoAPIKey
 from .models import (
@@ -105,14 +105,14 @@ async def start(req: StartRequest):
             checklist, ProbeArea.CUSTOMER_SPECIFICITY,
             f"they said: {req.profile.targetCustomer}",
         )
-    question = await questioner.ask(
+    ask = await questioner.ask(
         req.profile, req.archetype, move.area, False, [],
         known=engine.known_for(checklist, move.area),
         established=engine.established(checklist),
     )
     return StartResponse(
-        reply=Message(id="m0", role="ai", text=question, area=move.area,
-                      hint=AREA_HINTS.get(move.area),
+        reply=Message(id="m0", role="ai", text=ask.question, area=move.area,
+                      hint=AREA_HINTS.get(move.area), options=ask.options,
                       terms=glossary.terms_for(move.area)),
         checklist=checklist,
     )
@@ -135,6 +135,20 @@ async def turn(req: TurnRequest):
         raise HTTPException(422, "The last transcript turn has no probe area.")
 
     result = await evaluator.evaluate(current.question, req.answer, area)
+
+    # They asked us something instead of answering. Reply, put the question back,
+    # and change nothing else: no verdict, no probe count, no transcript entry.
+    # A request for help is not an answer and must never be quotable in the report.
+    if result.isQuestion and req.helpCount < explain.MAX_HELP:
+        text = await explain.answer(req.profile, area, current.question, req.answer)
+        return TurnResponse(
+            reply=Message(
+                id=f"h{len(req.transcript)}-{req.helpCount}", role="ai", text=text,
+                area=area, isHelp=True,
+                hint=AREA_HINTS.get(area), terms=glossary.terms_for(area),
+            ),
+            checklist=req.checklist, done=False, turnNumber=len(req.transcript),
+        )
 
     checklist = engine.record_answer(
         req.checklist, area, result.verdict, missing=result.missing, quote=result.quote
@@ -165,7 +179,7 @@ async def turn(req: TurnRequest):
     transcript = list(req.transcript)
     transcript[-1] = current.model_copy(update={"answer": req.answer, "verdict": result.verdict})
 
-    question = await questioner.ask(
+    ask = await questioner.ask(
         req.profile, req.archetype, move.area, is_follow_up, transcript,
         suggested_followup=result.followup, missing=result.missing,
         unclear=result.verdict is Verdict.UNCLEAR,
@@ -176,9 +190,9 @@ async def turn(req: TurnRequest):
 
     return TurnResponse(
         reply=Message(
-            id=f"m{turn_number}", role="ai", text=question, area=move.area,
+            id=f"m{turn_number}", role="ai", text=ask.question, area=move.area,
             isFollowUp=is_follow_up, verdict=result.verdict, missing=result.missing or None,
-            hint=AREA_HINTS.get(move.area),
+            hint=AREA_HINTS.get(move.area), options=ask.options,
             terms=glossary.terms_for(move.area),
             isGapFill=is_gap_fill,
         ),

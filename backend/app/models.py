@@ -206,6 +206,19 @@ class Message(BaseModel):
     terms: list[TermDef] = []
     """True when we are returning to fill a gap so the report can cover this area."""
     isGapFill: bool = False
+    """Tappable answers, so nobody has to type a paragraph to make progress.
+
+    These are categories, never invented specifics — an option that named a
+    number would put a figure in the founder's mouth and the report quotes the
+    transcript as their own words.
+    """
+    options: list[str] = []
+    """True when this message answers a question the founder asked us.
+
+    The client must NOT close the current turn on one of these: the founder asked
+    for help, they did not answer, and the question they were asked still stands.
+    """
+    isHelp: bool = False
 
 
 class EvaluatorOutput(BaseModel):
@@ -219,6 +232,12 @@ class EvaluatorOutput(BaseModel):
     """Other areas this answer already covered well enough not to ask about.
     Extracted in the same call as the verdict, so it costs no extra latency."""
     alsoCovered: list[ProbeArea] = []
+    """True when they asked US something rather than answering.
+
+    "What do you mean by that?" deserves a reply, not a silent reword. It is also
+    not an answer, so it must never reach the transcript the report is built from.
+    """
+    isQuestion: bool = False
 
 
 class StartRequest(BaseModel):
@@ -239,6 +258,13 @@ class TurnRequest(BaseModel):
     checklist: list[AreaState]
     transcript: list[Turn] = []
     answer: str = Field(min_length=1)
+    """How many times in a row they have asked us to explain this question.
+
+    Explaining is good; explaining forever is a loop. After a few attempts we
+    reword the question and move on, which is the honest admission that our
+    wording is the problem.
+    """
+    helpCount: int = 0
 
 
 class TurnResponse(BaseModel):

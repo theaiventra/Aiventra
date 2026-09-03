@@ -49,9 +49,13 @@ def reset_rate_limiter():
 
 @pytest.fixture(autouse=True)
 def stub_models(monkeypatch):
+    # The questioner returns a question AND tappable options in one JSON call.
     async def fake_question(*a, **k):
-        return "What problem are you solving, and how do you know it is real?"
-    monkeypatch.setattr(questioner, "complete", fake_question)
+        return {
+            "question": "What problem are you solving, and how do you know it is real?",
+            "options": ["I have this problem myself", "I have spoken to people who have it"],
+        }
+    monkeypatch.setattr(questioner, "complete_json", fake_question)
 
     async def fake_eval_json(prompt, **k):
         # Mark anything short and adjectival as vague; otherwise answered.

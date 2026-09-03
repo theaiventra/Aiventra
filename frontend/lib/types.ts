@@ -55,6 +55,11 @@ export interface Message {
   terms?: { term: string; meaning: string; example?: string }[];
   /** True when we are returning to an area so the report can cover it properly. */
   isGapFill?: boolean;
+  /** True when this answers a question the founder asked. The current question
+      still stands, so the transcript must not be closed on one of these. */
+  isHelp?: boolean;
+  /** Tappable answers, so nobody has to type a paragraph. Never contain figures. */
+  options?: string[];
 }
 
 export interface CategoryScore {

@@ -41,12 +41,22 @@ are different things and must be labelled differently.
   subject or refused. This should be RARE. If you are hesitating between "dodged" and
   anything else, choose the other one.
 
+FIRST, check one thing: did they ANSWER, or did they ask YOU something?
+
+If their message is asking what the question means, what a word means, why you are asking,
+or for an example — set "isQuestion" to true. This is not evasion and not a poor answer.
+It is someone trying to answer properly, and they deserve a reply. Examples:
+"what do you mean?", "sorry, I don't understand the question", "what is traction?",
+"can you give an example?", "what kind of answer are you looking for?"
+
+A message that answers AND asks something on the end is an answer — set isQuestion false.
+
 You are also reading the answer for information about OTHER topics. Founders answer more
 than they were asked. Someone describing their customer often names their price in the
 same breath, and asking for it again later makes the interview feel like a form.
 
 Output ONLY a JSON object, no prose and no code fences:
-{"verdict":"answered|conceded|unclear|vague|dodged","missing":"<=12 words, plainly stating what extra detail would help; empty if answered or conceded","quote":"exact substring of their answer, empty unless it illustrates the gap","followup":"one clear, courteous question asking about the same point again; empty if answered or conceded","facts":"<=20 words: the substance of what they said, for the next question to build on","alsoCovered":["<other topic keys this answer already covers specifically>"]}
+{"isQuestion":true|false,"verdict":"answered|conceded|unclear|vague|dodged","missing":"<=12 words, plainly stating what extra detail would help; empty if answered or conceded","quote":"exact substring of their answer, empty unless it illustrates the gap","followup":"one clear, courteous question asking about the same point again; empty if answered or conceded","facts":"<=20 words: the substance of what they said, for the next question to build on","alsoCovered":["<other topic keys this answer already covers specifically>"]}
 
 The "quote" MUST be copied character-for-character from their answer. Never paraphrase.
 The "followup" must never imply they avoided the question.
@@ -131,6 +141,7 @@ already covers specifically.{extra}"""
         followup=str(data.get("followup", ""))[:400],
         facts=str(data.get("facts", ""))[:200],
         alsoCovered=covered,
+        isQuestion=bool(data.get("isQuestion")),
     )
 
 

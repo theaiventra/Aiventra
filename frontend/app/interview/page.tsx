@@ -23,6 +23,10 @@ const VERDICT: Record<Verdict, { label: string; cls: string }> = {
   dodged: { label: "Let's come back to this", cls: "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-400" },
 };
 
+/** Must match questioner.FREEFORM on the backend. This chip opens the text box
+    rather than being sent as an answer. */
+const FREEFORM = "Something else — let me type it";
+
 const DOT: Record<Verdict, string> = {
   answered: "bg-emerald-600 dark:bg-emerald-500",
   vague: "bg-amber-600 dark:bg-amber-500",
@@ -43,7 +47,11 @@ export default function Interview() {
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showText, setShowText] = useState(false);
+  /** Consecutive "what do you mean?" replies. After a few, the wording is our
+      problem, so the backend stops explaining and rephrases instead. */
+  const [helpCount, setHelpCount] = useState(0);
   const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const started = useRef(false);
   const sendRef = useRef<(t: string) => void>(() => {});
   const voice = useVoice((t) => sendRef.current(t));
@@ -93,7 +101,21 @@ export default function Interview() {
     setMessages((m) => [...m, { id: `f${transcript.length}`, role: "founder", text }]);
     setThinking(true);
     try {
-      const res = await api.submitAnswer({ profile, depth, checklist, transcript, answer: text });
+      const res = await api.submitAnswer({
+        profile, depth, checklist, transcript, answer: text, helpCount,
+      });
+
+      // They asked us to explain. Show the reply, leave the question standing:
+      // the transcript and checklist are untouched, so a request for help can
+      // never be read back as an answer when the report is built.
+      if (res.reply.isHelp) {
+        setHelpCount((n) => n + 1);
+        setMessages((m) => [...m, res.reply]);
+        if (voice.enabled) voice.ask(res.reply.text);
+        return;
+      }
+      setHelpCount(0);
+
       const closed: Turn[] = transcript.map((t, i) =>
         i === transcript.length - 1 ? { ...t, answer: text, verdict: res.reply.verdict } : t
       );
@@ -182,7 +204,16 @@ export default function Interview() {
                     {m.missing && <span className="text-xs text-ink-500 dark:text-ink-500">{m.missing}</span>}
                   </div>
                 )}
-                {m.isFollowUp ? (
+                {m.isHelp ? (
+                  /* An explanation, not a new question. Styled differently so it
+                     is obvious the original question still stands. */
+                  <div className="rounded-lg border border-ink-200 bg-white px-5 py-4 dark:border-ink-800 dark:bg-ink-950">
+                    <span className="mb-2 block text-micro font-semibold uppercase text-ink-400">
+                      What this question means
+                    </span>
+                    <p className="text-base leading-relaxed text-ink-800 dark:text-ink-200">{m.text}</p>
+                  </div>
+                ) : m.isFollowUp ? (
                   <div className="border-l-2 border-amber-500 pl-4">
                     <span className="mb-1.5 block text-micro font-semibold uppercase text-amber-700 dark:text-amber-500">
                       Following up
@@ -203,6 +234,34 @@ export default function Interview() {
                         {m.hint}
                       </p>
                     )}
+
+                    {/* Tap instead of typing. Typing a paragraph per question is
+                        what makes people abandon the interview halfway. */}
+                    {!done && !!m.options?.length && (
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        {m.options.map((o) =>
+                          o === FREEFORM ? (
+                            <button key={o} type="button" disabled={thinking}
+                              onClick={() => { setShowText(true); inputRef.current?.focus(); }}
+                              className="rounded-full border border-dashed border-ink-300 px-3.5 py-1.5 text-sm text-ink-500 transition-colors hover:border-ink-500 hover:text-ink-900 disabled:opacity-40 dark:border-ink-700 dark:hover:border-ink-500 dark:hover:text-ink-100">
+                              {o}
+                            </button>
+                          ) : (
+                            <button key={o} type="button" disabled={thinking}
+                              onClick={() => void send(o)}
+                              className="rounded-full border border-ink-300 px-3.5 py-1.5 text-sm text-ink-700 transition-colors hover:border-ink-900 hover:bg-ink-900 hover:text-white disabled:opacity-40 dark:border-ink-700 dark:text-ink-300 dark:hover:border-ink-100 dark:hover:bg-ink-100 dark:hover:text-ink-900">
+                              {o}
+                            </button>
+                          )
+                        )}
+                      </div>
+                    )}
+                    {!done && !!m.options?.length && (
+                      <p className="mt-2 text-xs text-ink-400 dark:text-ink-600">
+                        Tap one, or add your own detail below. More detail gives a better report.
+                      </p>
+                    )}
+
                     <Terms defs={m.terms} />
                   </>
                 )}
@@ -269,6 +328,7 @@ export default function Interview() {
           ) : (
             <>
               <Textarea
+                ref={inputRef}
                 rows={3} value={draft} onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); }}
                 placeholder="Answer in your own words. If you are not sure or have not looked into it yet, saying so is a useful answer."
