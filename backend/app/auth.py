@@ -11,6 +11,7 @@ proves identity; the database enforces authorisation. Keeping those separate is
 how rule 1 stops being something I have to remember.
 """
 import logging
+from functools import lru_cache
 from typing import Optional
 
 import jwt
@@ -31,19 +32,62 @@ class Principal:
         self.token = token
 
 
+@lru_cache(maxsize=1)
+def _jwks_client() -> Optional[jwt.PyJWKClient]:
+    """Public keys for asymmetric tokens, fetched once and cached.
+
+    Supabase has moved to asymmetric JWT signing keys (ES256). Projects created
+    before that still issue HS256 tokens signed with the shared secret, and a
+    migrated project can have both in flight while old sessions expire. So this
+    verifies whichever the token actually claims rather than assuming.
+
+    Asymmetric is the better arrangement anyway: the server holds only a public
+    key, so there is no shared secret to leak from Render.
+    """
+    url = get_settings().supabase_url
+    if not url:
+        return None
+    try:
+        return jwt.PyJWKClient(f"{url}/auth/v1/.well-known/jwks.json", cache_keys=True)
+    except Exception as e:                       # rule 4: guard every third-party call
+        log.warning("could not reach the JWKS endpoint: %s", e)
+        return None
+
+
 def _decode(token: str) -> dict:
     s = get_settings()
-    if not s.supabase_jwt_secret:
-        raise HTTPException(503, "Accounts are not configured on this server.")
     try:
-        return jwt.decode(
-            token, s.supabase_jwt_secret, algorithms=["HS256"], audience="authenticated"
-        )
+        alg = (jwt.get_unverified_header(token) or {}).get("alg", "")
+    except jwt.InvalidTokenError:
+        raise HTTPException(401, "Not signed in.")
+
+    opts = {"audience": "authenticated"}
+    try:
+        if alg == "HS256":
+            if not s.supabase_jwt_secret:
+                raise HTTPException(503, "Accounts are not configured on this server.")
+            return jwt.decode(token, s.supabase_jwt_secret, algorithms=["HS256"], **opts)
+
+        if alg in ("ES256", "RS256"):
+            client = _jwks_client()
+            if client is None:
+                raise HTTPException(503, "Accounts are not configured on this server.")
+            key = client.get_signing_key_from_jwt(token).key
+            return jwt.decode(token, key, algorithms=[alg], **opts)
+
+        log.warning("token signed with an algorithm we do not accept: %r", alg)
+        raise HTTPException(401, "Not signed in.")
+    except HTTPException:
+        raise
     except jwt.ExpiredSignatureError:
         raise HTTPException(401, "Your session has expired. Please sign in again.")
     except jwt.InvalidTokenError as e:
         log.warning("rejected a token: %s", e)
         raise HTTPException(401, "Not signed in.")
+    except Exception as e:
+        # A JWKS fetch failure must not read as "your token is bad".
+        log.warning("could not verify a token: %s", e)
+        raise HTTPException(503, "Could not verify your session. Try again.")
 
 
 def _from_header(authorization: Optional[str]) -> Optional[Principal]:
