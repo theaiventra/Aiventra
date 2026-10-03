@@ -2,17 +2,23 @@ import logging
 import time
 from collections import defaultdict, deque
 
-from fastapi import FastAPI, HTTPException, Request
+from datetime import datetime, timezone
+from typing import Literal, Optional
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
-from . import analyst, engine, evaluator, explain, glossary, investor, pdf, pitch, questioner
+from . import analyst, db, engine, evaluator, explain, glossary, investor, memory, pdf, pitch, questioner
 from .config import get_settings
+from .auth import Principal, optional_user, require_user
 from .model_client import AllModelsFailed, NoAPIKey
 from .models import (
     AREA_HINTS, AREA_LABELS, ARCHETYPES, InvestorRequest, Message, PitchDebrief, QuickReport,
     PitchDebriefRequest, PitchTurnRequest, PitchTurnResponse, Report,
-    ProbeArea, ReportRequest, StartRequest, StartResponse, Turn, TurnRequest, TurnResponse,
+    AreaState, Archetype, Depth, ProbeArea, ReportRequest, StartRequest, StartResponse,
+    StartupProfile, Turn, TurnRequest, TurnResponse,
     Verdict,
 )
 
@@ -171,19 +177,23 @@ async def turn(req: TurnRequest):
                 text="That is everything I need. Generating your analysis now.",
                 verdict=result.verdict, missing=result.missing or None,
             ),
-            checklist=checklist, done=True, turnNumber=turn_number,
+            checklist=checklist, done=True, turnNumber=turn_number, canFinish=True,
         )
 
     is_gap_fill = move.action == "fill_gap"
+    is_deepen = move.action == "deepen"
+    # A deepening question is a new question on a known topic, not a challenge —
+    # it must not carry the "Following up" styling that implies a poor answer.
     is_follow_up = move.action in ("follow_up", "fill_gap")
     transcript = list(req.transcript)
     transcript[-1] = current.model_copy(update={"answer": req.answer, "verdict": result.verdict})
 
     ask = await questioner.ask(
         req.profile, req.archetype, move.area, is_follow_up, transcript,
-        suggested_followup=result.followup, missing=result.missing,
+        suggested_followup="" if is_deepen else result.followup, missing=result.missing,
         unclear=result.verdict is Verdict.UNCLEAR,
         gap_fill=is_gap_fill,
+        deepen=is_deepen,
         known=engine.known_for(checklist, move.area),
         established=engine.established(checklist),
     )
@@ -197,6 +207,7 @@ async def turn(req: TurnRequest):
             isGapFill=is_gap_fill,
         ),
         checklist=checklist, done=False, turnNumber=turn_number,
+        canFinish=engine.is_sufficient(checklist),
     )
 
 
@@ -262,3 +273,150 @@ async def pitch_debrief(req: PitchDebriefRequest):
     if not req.history:
         raise HTTPException(422, "Cannot debrief an empty meeting.")
     return await pitch.debrief(req.profile, req.report, req.history)
+
+
+# ---------------------------------------------------------------- memory
+# The interview stays usable signed out: the aha moment has to land before the
+# signup wall, or nobody reaches it. These endpoints are what an account adds.
+
+
+@app.get("/api/me")
+async def me(who: Principal = Depends(require_user)):
+    """Confirms the token is good and tells the client what storage is available."""
+    return {"userId": who.user_id, "email": who.email, "storage": db.configured()}
+
+
+@app.get("/api/startups")
+async def list_startups(who: Principal = Depends(require_user)):
+    if not db.configured():
+        return {"startups": []}
+    rows = await db.select("startups", who.token, {
+        "user_id": f"eq.{who.user_id}", "select": "*",
+        "archived_at": "is.null", "order": "updated_at.desc",
+    })
+    return {"startups": rows}
+
+
+@app.get("/api/memory/{startup_id}")
+async def get_memory(startup_id: str, who: Principal = Depends(require_user)):
+    """Everything the platform remembers about one startup."""
+    if not db.configured():
+        raise HTTPException(503, "Saving is not configured on this server.")
+    return await memory.recall(who, startup_id)
+
+
+class SaveRunRequest(BaseModel):
+    """One completed run, saved in a single call.
+
+    Deliberately one call rather than several: the client has just finished a
+    long interview, and a half-written run is worse than none.
+    """
+    profile: StartupProfile
+    checklist: list[AreaState] = []
+    depth: Depth = "full"
+    archetype: Archetype = "seed_vc"
+    report: Optional[Report] = None
+    quick: Optional[QuickReport] = None
+    startupId: Optional[str] = None
+    questionsAsked: int = 0
+    finishedEarly: bool = False
+    trigger: Optional[str] = None
+    preparingFor: str = ""
+    deadlineOn: Optional[str] = None
+
+
+@app.post("/api/memory/save")
+async def save_run(req: SaveRunRequest, who: Principal = Depends(require_user)):
+    """Persist a finished run: version, session, facts, report, commitments.
+
+    Wrapped end to end. A founder who has just answered thirty questions must
+    never lose their report because a database call failed.
+    """
+    if not db.configured():
+        raise HTTPException(503, "Saving is not configured on this server.")
+    try:
+        found = await memory.ensure_startup(who, req.profile, req.startupId)
+        if not found:
+            raise HTTPException(502, "Could not save this startup.")
+        startup, version = found["startup"], found["version"]
+
+        session_id = await memory.start_session(
+            who, startup["id"], (version or {}).get("id"),
+            req.depth, req.archetype, req.trigger,
+        )
+        if session_id:
+            await memory.finish_session(
+                who, session_id, req.questionsAsked, req.finishedEarly)
+            if req.checklist:
+                await memory.save_facts(who, session_id, startup["id"], req.checklist)
+
+        report_id = None
+        if req.report is not None:
+            report_id = await memory.save_report(
+                who, startup["id"], session_id, req.report, "full")
+        elif req.quick is not None:
+            report_id = await memory.save_report(
+                who, startup["id"], session_id, req.quick, "quick")
+
+        if req.preparingFor or req.deadlineOn:
+            await memory.set_deadline(
+                who, startup["id"], req.preparingFor, req.deadlineOn)
+
+        return {"startupId": startup["id"], "sessionId": session_id,
+                "reportId": report_id,
+                "versionNo": (version or {}).get("version_no")}
+    except HTTPException:
+        raise
+    except Exception as e:
+        log.exception("saving a run failed")
+        raise HTTPException(502, "Your report is fine, but saving it failed.") from e
+
+
+class CommitmentUpdate(BaseModel):
+    status: Literal["open", "done", "abandoned"]
+
+
+@app.patch("/api/commitments/{commitment_id}")
+async def update_commitment(commitment_id: str, req: CommitmentUpdate,
+                            who: Principal = Depends(require_user)):
+    """\"Last time you said you would speak to ten students. Did you?\""""
+    if not db.configured():
+        raise HTTPException(503, "Saving is not configured on this server.")
+    patch: dict = {"status": req.status}
+    if req.status != "open":
+        patch["resolved_at"] = datetime.now(timezone.utc).isoformat()
+    rows = await db.update("commitments", who.token,
+                           {"id": f"eq.{commitment_id}"}, patch)
+    if not rows:
+        raise HTTPException(404, "No such commitment.")
+    return rows[0]
+
+
+class EvidenceRequest(BaseModel):
+    startupId: str
+    method: Literal["conversation", "survey", "observation", "other"] = "conversation"
+    who: str = Field(default="", max_length=300)
+    count: Optional[int] = None
+    whatTheyLearned: str = Field(default="", max_length=2000)
+    surprisedThem: str = Field(default="", max_length=2000)
+    collectedAt: Optional[str] = None
+
+
+@app.post("/api/evidence")
+async def add_evidence(req: EvidenceRequest,
+                       principal: Principal = Depends(require_user)):
+    """What the founder learned from their OWN customers.
+
+    This is the table that lets the Problem score rise honestly: the evidence is
+    logged rather than asserted.
+    """
+    if not db.configured():
+        raise HTTPException(503, "Saving is not configured on this server.")
+    rows = await db.insert("customer_evidence", {
+        "startup_id": req.startupId, "user_id": principal.user_id,
+        "method": req.method, "who": req.who or None, "count": req.count,
+        "what_they_learned": req.whatTheyLearned or None,
+        "surprised_them": req.surprisedThem or None,
+        "collected_at": req.collectedAt,
+    }, principal.token)
+    return rows[0] if rows else {}

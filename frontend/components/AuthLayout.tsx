@@ -3,7 +3,7 @@ import { Logo } from "./ui";
 
 export function AuthLayout({
   title, subtitle, children, footer,
-}: { title: string; subtitle: string; children: React.ReactNode; footer: React.ReactNode }) {
+}: { title: string; subtitle: string; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="px-6 py-6">
@@ -14,7 +14,9 @@ export function AuthLayout({
           <h1 className="text-h1 font-medium text-ink-900 dark:text-ink-50">{title}</h1>
           <p className="mt-2 text-sm text-ink-600 dark:text-ink-400">{subtitle}</p>
           <div className="mt-8">{children}</div>
-          <div className="mt-6 text-sm text-ink-500 dark:text-ink-500">{footer}</div>
+          {footer && (
+            <div className="mt-6 text-sm text-ink-500 dark:text-ink-500">{footer}</div>
+          )}
         </div>
       </div>
     </div>

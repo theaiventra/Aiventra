@@ -50,6 +50,9 @@ export default function Interview() {
   /** Consecutive "what do you mean?" replies. After a few, the wording is our
       problem, so the backend stops explaining and rephrases instead. */
   const [helpCount, setHelpCount] = useState(0);
+  /** True once every area has enough for a report. The interview keeps going
+      after this, asking for specifics — but nobody is held captive. */
+  const [canFinish, setCanFinish] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const started = useRef(false);
@@ -121,6 +124,7 @@ export default function Interview() {
       );
       const next = res.done ? closed : [...closed, { area: res.reply.area, question: res.reply.text }];
       setTranscript(next); setChecklist(res.checklist);
+      setCanFinish(Boolean(res.canFinish));
       setMessages((m) => [...m, res.reply]);
       saveSession({ profile, depth, transcript: next, checklist: res.checklist });
       if (res.done) { setDone(true); voice.stopAll(); }
@@ -290,6 +294,18 @@ export default function Interview() {
             remaining={voice.countdownRemaining} total={voice.countdownTotal} level={voice.level}
             onCancel={voice.cancelCountdown} onStopListening={voice.stopListeningNow} onInterrupt={voice.interrupt}
           />
+
+          {!done && canFinish && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink-200 bg-white px-4 py-3 dark:border-ink-800 dark:bg-ink-950">
+              <p className="text-sm text-ink-600 dark:text-ink-400">
+                Every area is covered — you can stop here. The next questions ask for
+                specifics, which makes the report sharper.
+              </p>
+              <Button size="sm" variant="secondary" onClick={() => router.push("/analyzing")}>
+                Generate report now
+              </Button>
+            </div>
+          )}
 
           {done ? (
             <div className="flex flex-wrap items-center justify-between gap-3">

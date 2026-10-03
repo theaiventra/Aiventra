@@ -36,11 +36,11 @@ Open http://localhost:3000
 
 ## Try it
 
-`/profile` → **Fill with demo data** → **Start interview**.
+**Start analysis** → **Fill with demo data** → **Start interview**.
 
 Now answer the first question badly on purpose — *"founders really struggle with this, there's
-a lot of interest"* — and watch what happens. You should get a **Too vague** chip, a reason,
-and a **Following up** question that re-asks the same point rather than moving on.
+a lot of interest"* — and watch what happens. You should get a **"A bit more detail would help"**
+chip, a reason, and a **Following up** question that re-asks the same point rather than moving on.
 
 Then answer the next one properly, with a number, and watch it advance.
 

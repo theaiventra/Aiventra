@@ -1,0 +1,97 @@
+"use client";
+import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
+
+/**
+ * Accounts and memory across sessions.
+ *
+ * Only the anon key belongs here. The service_role key bypasses Row Level
+ * Security entirely — in a NEXT_PUBLIC_ variable it would ship full database
+ * access to every visitor's browser.
+ *
+ * Both variables are optional on purpose: without them the product still works,
+ * it just cannot remember anything, and the dashboard falls back to this
+ * browser's local storage.
+ */
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+
+export const authEnabled = Boolean(url && anonKey);
+
+let client: SupabaseClient | null = null;
+
+export function supabase(): SupabaseClient | null {
+  if (!authEnabled) return null;
+  if (!client) {
+    client = createClient(url, anonKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    });
+  }
+  return client;
+}
+
+/** The access token to send to our own backend, or null when signed out. */
+export async function accessToken(): Promise<string | null> {
+  const sb = supabase();
+  if (!sb) return null;
+  const { data } = await sb.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
+export async function currentSession(): Promise<Session | null> {
+  const sb = supabase();
+  if (!sb) return null;
+  const { data } = await sb.auth.getSession();
+  return data.session;
+}
+
+function redirectTo() {
+  return `${window.location.origin}/auth/callback`;
+}
+
+export async function signInWithGoogle() {
+  const sb = supabase();
+  if (!sb) throw new Error("Accounts are not set up yet.");
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: "google", options: { redirectTo: redirectTo() },
+  });
+  if (error) throw error;
+}
+
+export async function signInWithGitHub() {
+  const sb = supabase();
+  if (!sb) throw new Error("Accounts are not set up yet.");
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: "github", options: { redirectTo: redirectTo() },
+  });
+  if (error) throw error;
+}
+
+/** No password to forget, store, reset or leak. */
+export async function sendMagicLink(email: string) {
+  const sb = supabase();
+  if (!sb) throw new Error("Accounts are not set up yet.");
+  const { error } = await sb.auth.signInWithOtp({
+    email, options: { emailRedirectTo: redirectTo() },
+  });
+  if (error) throw error;
+}
+
+export async function signInWithPassword(email: string, password: string) {
+  const sb = supabase();
+  if (!sb) throw new Error("Accounts are not set up yet.");
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+}
+
+export async function signUpWithPassword(email: string, password: string) {
+  const sb = supabase();
+  if (!sb) throw new Error("Accounts are not set up yet.");
+  const { error } = await sb.auth.signUp({
+    email, password, options: { emailRedirectTo: redirectTo() },
+  });
+  if (error) throw error;
+}
+
+export async function signOut() {
+  await supabase()?.auth.signOut();
+}

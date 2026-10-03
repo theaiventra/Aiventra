@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button, ErrorState, Label, Logo, ProcessingState } from "@/components/ui";
-import { ApiError, api, loadSession, recordHistory, saveSession } from "@/lib/api";
+import { ApiError, api, loadSession, memoryApi, recordHistory, saveSession } from "@/lib/api";
+import { authEnabled, currentSession } from "@/lib/supabase";
 import type { Depth } from "@/lib/report-types";
 
 const FULL_STAGES = [
@@ -53,11 +54,33 @@ export default function Analyzing() {
       setTimeout(() => router.push(`${path}/${id}`), 400);
     };
 
+    /* Save to the account if there is one. Wrapped and awaited-but-ignored on
+       purpose: a founder who has just answered thirty questions must never lose
+       their report because a database call failed. Local storage still holds it. */
+    const remember = async (report: Parameters<typeof recordHistory>[0], kind: Depth) => {
+      if (!authEnabled) return;
+      try {
+        if (!(await currentSession())) return;
+        await memoryApi.saveRun({
+          profile: s.profile!,
+          checklist: s.checklist ?? [],
+          depth: kind,
+          ...(kind === "quick" ? { quick: report as never } : { report: report as never }),
+          startupId: s.startupId,
+          questionsAsked: (s.transcript ?? []).length,
+          finishedEarly: Boolean(s.finishedEarly),
+        });
+      } catch (e) {
+        console.warn("could not save this run to your account", e);
+      }
+    };
+
     if (d === "quick") {
       api.buildQuickReport(s.profile, s.transcript)
         .then((quick) => {
           saveSession({ quick });
           recordHistory(quick, "quick");
+          void remember(quick, "quick");
           try { localStorage.setItem(`aiventra:quick:${quick.id}`, JSON.stringify(quick)); } catch {}
           done(quick.id, "/overview");
         })
@@ -67,6 +90,7 @@ export default function Analyzing() {
         .then((report) => {
           saveSession({ report });
           recordHistory(report, "full");
+          void remember(report, "full");
           done(report.id, "/report");
         })
         .catch((e) => setError(e instanceof ApiError ? e.message : String(e)));

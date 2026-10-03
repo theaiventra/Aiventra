@@ -70,12 +70,12 @@ if (-not $SkipBuild) {
 # public repo for 49 commits on ResumeForge.
 Step 'Staging'
 Set-Location $dst
-git add backend/app backend/tests backend/.env.example backend/requirements.txt
+git add backend/app backend/tests backend/migrations backend/.env.example backend/requirements.txt
 git add backend/Dockerfile backend/pytest.ini backend/.gitignore
 git add frontend/app frontend/components frontend/lib
 git add frontend/package.json frontend/tsconfig.json frontend/next.config.mjs
 git add frontend/postcss.config.mjs frontend/tailwind.config.ts frontend/.gitignore
-git add .gitignore CLAUDE.md README.md RUN.md DEPLOY.md DESIGN.md ARCHITECTURE.md
+git add .gitignore CLAUDE.md README.md RUN.md RESTART.md RUNBOOK.md DEPLOY.md DESIGN.md ARCHITECTURE.md SCHEMA.md
 git add sync.ps1
 
 # ---------- 4. the check that matters ----------

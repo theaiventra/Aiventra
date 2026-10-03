@@ -17,6 +17,13 @@ class Settings:
     search_chain: list[str] = [
         p.strip() for p in os.getenv("SEARCH_CHAIN", "tavily,brave,serper").split(",") if p.strip()
     ]
+
+    # --- Supabase: accounts and memory across sessions ---
+    # anon key only. The service_role key bypasses Row Level Security and must
+    # never reach this process or the browser.
+    supabase_url: str = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    supabase_anon_key: str = os.getenv("SUPABASE_ANON_KEY", "").strip()
+    supabase_jwt_secret: str = os.getenv("SUPABASE_JWT_SECRET", "").strip()
     env: str = os.getenv("ENV", "development")
 
     model_chain: list[str] = [

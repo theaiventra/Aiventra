@@ -9,6 +9,7 @@ import type {
 } from "./types";
 import type { Depth, FullReport as Report, QuickReport } from "./report-types";
 import { ANALYSIS_STAGES } from "./mock-data";
+import { accessToken, authEnabled } from "./supabase";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -19,12 +20,25 @@ export class ApiError extends Error {
   }
 }
 
-export async function request<T>(path: string, body: unknown): Promise<T> {
+/** Signed-in callers carry their Supabase token; the backend verifies it and
+    passes it to the database so Row Level Security does the enforcing. */
+async function authHeaders(): Promise<Record<string, string>> {
+  if (!authEnabled) return {};
+  try {
+    const token = await accessToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function request<T>(path: string, body: unknown,
+                                 method: "POST" | "PATCH" = "POST"): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+      method,
+      headers: { "Content-Type": "application/json", ...(await authHeaders()) },
       body: JSON.stringify(body),
     });
   } catch {
@@ -67,7 +81,15 @@ export interface PitchDebrief {
 }
 
 export interface StartResult { reply: Message; checklist: AreaState[] }
-export interface TurnResult { reply: Message; checklist: AreaState[]; done: boolean; turnNumber: number }
+export interface TurnResult {
+  reply: Message;
+  checklist: AreaState[];
+  done: boolean;
+  turnNumber: number;
+  /** True once every area has enough for a report. The interview carries on
+      asking for specifics, but the founder may stop here and get a full report. */
+  canFinish?: boolean;
+}
 
 export const api = {
   startInterview(profile: StartupProfile, depth: Depth = "full", archetype = "seed_vc") {
@@ -182,6 +204,10 @@ export interface SessionState {
   checklist: AreaState[];
   report?: Report;
   quick?: QuickReport;
+  /** Set once a run has been saved, so later runs update the same startup
+      rather than creating a new one each time. */
+  startupId?: string;
+  finishedEarly?: boolean;
 }
 
 export function saveSession(s: Partial<SessionState>) {
@@ -228,3 +254,73 @@ export function loadReport(id: string): Report | null {
     return null;
   }
 }
+
+
+/* ---------------------------------------------------------------- memory */
+
+async function getJson<T>(path: string): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, { headers: await authHeaders() });
+  const text = await res.text();
+  if (!res.ok) {
+    let detail = text.slice(0, 400);
+    try { const p = JSON.parse(text); if (p?.detail) detail = String(p.detail); } catch { /* raw */ }
+    throw new ApiError(res.status, detail);
+  }
+  return JSON.parse(text) as T;
+}
+
+export interface SavedStartup {
+  id: string;
+  name: string;
+  preparing_for: string | null;
+  deadline_on: string | null;
+  updated_at: string;
+}
+
+export interface Memory {
+  versions: Record<string, unknown>[];
+  sessions: Record<string, unknown>[];
+  reports: { id: string; kind: Depth; overall: number; headline: string; created_at: string }[];
+  scores: { category: string; score: number; band: string | null; created_at: string }[];
+  openCommitments: { id: string; text: string; status: string }[];
+  customerEvidence: Record<string, unknown>[];
+  lastKnownFacts: { area: string; fact: string | null; is_unknown: boolean }[];
+  sessionCount: number;
+  unknownCount: number;
+  pivots: Record<string, unknown>[];
+}
+
+export const memoryApi = {
+  me: () => getJson<{ userId: string; email: string; storage: boolean }>("/api/me"),
+  startups: () => getJson<{ startups: SavedStartup[] }>("/api/startups"),
+  recall: (startupId: string) => getJson<Memory>(`/api/memory/${startupId}`),
+
+  /** One call at the end of a run. A half-written run is worse than none. */
+  saveRun: (body: {
+    profile: StartupProfile;
+    checklist: AreaState[];
+    depth: Depth;
+    report?: Report;
+    quick?: QuickReport;
+    startupId?: string;
+    questionsAsked?: number;
+    finishedEarly?: boolean;
+    trigger?: string;
+    preparingFor?: string;
+    deadlineOn?: string;
+  }) => request<{ startupId: string; sessionId: string | null; reportId: string | null; versionNo: number | null }>(
+    "/api/memory/save", body),
+
+  setCommitment: (id: string, status: "open" | "done" | "abandoned") =>
+    request<unknown>(`/api/commitments/${id}`, { status }, "PATCH"),
+
+  addEvidence: (body: {
+    startupId: string;
+    method?: "conversation" | "survey" | "observation" | "other";
+    who?: string;
+    count?: number;
+    whatTheyLearned?: string;
+    surprisedThem?: string;
+    collectedAt?: string;
+  }) => request<unknown>("/api/evidence", body),
+};

@@ -2,6 +2,7 @@
 import pytest
 
 from app.engine import (
+    is_sufficient,
     Move, decide_next, fresh_checklist, is_resolved, max_followups_for,
     record_answer, weakest_areas, progress,
 )
@@ -16,7 +17,7 @@ def area_state(checklist, area):
 
 def test_fresh_checklist_has_every_area():
     cl = fresh_checklist()
-    assert len(cl) == len(list(ProbeArea)) == 9
+    assert len(cl) == len(list(ProbeArea)) == 15
     assert {c.area for c in cl} == set(ProbeArea)
     assert all(c.verdict is None and c.probeCount == 0 for c in cl)
 
@@ -84,10 +85,40 @@ def test_interview_ends_at_max_turns():
     assert decide_next(cl, "seed_vc", MAX_TURNS, MAX_TURNS).action == "end"
 
 
-def test_interview_ends_when_all_areas_have_a_verdict():
+def test_one_answer_per_area_is_enough_to_report_but_not_the_end():
+    """A single sentence per area produced a report written from nine sentences,
+    which is what demo audiences noticed. Every area usable means the founder MAY
+    stop, not that the interview is done."""
     cl = fresh_checklist()
     for a in ProbeArea:
         cl = record_answer(cl, a, Verdict.ANSWERED)
+
+    assert is_sufficient(cl), "the founder should be allowed to generate now"
+    assert decide_next(cl, "seed_vc", 9, MAX_TURNS).action == "deepen", \
+        "with budget left, go deeper rather than stopping at one sentence per area"
+
+
+def test_the_interview_does_end_once_every_area_has_been_deepened():
+    cl = fresh_checklist()
+    for a in ProbeArea:
+        cl = record_answer(cl, a, Verdict.ANSWERED)
+        cl = record_answer(cl, a, Verdict.ANSWERED)   # the deepening answer
+    assert decide_next(cl, "seed_vc", 18, MAX_TURNS).action == "end"
+
+
+def test_the_turn_budget_still_wins():
+    """Depth must never override the cap. Nobody gets trapped in an interview."""
+    cl = fresh_checklist()
+    for a in ProbeArea:
+        cl = record_answer(cl, a, Verdict.ANSWERED)
+    assert decide_next(cl, "seed_vc", MAX_TURNS, MAX_TURNS).action == "end"
+
+
+def test_an_honest_gap_is_never_deepened():
+    """Deepening "I have not researched that" would just be asking again."""
+    cl = fresh_checklist()
+    for a in ProbeArea:
+        cl = record_answer(cl, a, Verdict.NOT_RESEARCHED)
     assert decide_next(cl, "seed_vc", 9, MAX_TURNS).action == "end"
 
 
@@ -125,19 +156,19 @@ def test_weakest_areas_ranks_dodged_worst():
 
 def test_progress_counts_resolved_only():
     cl = fresh_checklist()
-    assert progress(cl) == (0, 9)
+    assert progress(cl) == (0, 15)
     cl = record_answer(cl, ProbeArea.MOAT, Verdict.ANSWERED)
-    assert progress(cl) == (1, 9)
+    assert progress(cl) == (1, 15)
     cl = record_answer(cl, ProbeArea.TRACTION, Verdict.VAGUE)
-    assert progress(cl) == (1, 9)  # vague once is not resolved
+    assert progress(cl) == (1, 15)  # vague once is not resolved
 
 
 # ---------------- depth modes ----------------
 
-def test_quick_mode_covers_six_areas_full_covers_eight():
+def test_quick_mode_covers_six_areas_full_covers_them_all():
     assert len(fresh_checklist("quick")) == 6
-    assert len(fresh_checklist("full")) == 9
-    assert len(fresh_checklist()) == 9  # default is full
+    assert len(fresh_checklist("full")) == 15
+    assert len(fresh_checklist()) == 15  # default is full
 
 
 def test_quick_mode_allows_only_one_follow_up():
@@ -245,10 +276,13 @@ def _run(verdict_for, depth="quick", cap=None):
     return asked, False, cl
 
 
-def test_user_a_detailed_answers_reaches_the_report_quickly():
+def test_user_a_detailed_answers_still_gets_asked_for_specifics():
+    """Answering well earns a second, deeper question per area rather than an
+    early exit. Six one-sentence answers is not an analysis."""
     asked, ended, cl = _run(lambda a, cl: Verdict.ANSWERED)
     assert ended
-    assert len(asked) == 6, f"a well-answered quick overview should be 6 questions, got {len(asked)}"
+    assert len(asked) == 12, f"6 areas x (1 question + 1 deepening), got {len(asked)}"
+    assert all(c.probeCount == 2 for c in cl)
 
 
 def test_user_c_says_they_do_not_know_and_is_never_asked_twice():
@@ -280,7 +314,9 @@ def test_user_e_partial_information_asks_only_about_the_gap():
     assert len(revisited) > 1, "the gap should be revisited"
     for a in set(asked):
         if a is not ProbeArea.TRACTION:
-            assert asked.count(a) == 1, f"{a.value} was asked again despite a good answer"
+            assert asked.count(a) == 2, (
+                f"{a.value} should get its question plus one deepening, "
+                f"got {asked.count(a)}")
 
 
 def test_gap_sweep_never_revisits_an_area_the_user_already_answered():
@@ -303,3 +339,32 @@ def test_the_full_interview_also_terminates_when_nothing_lands():
     asked, ended, cl = _run(lambda a, cl: Verdict.UNCLEAR, depth="full")
     assert ended
     assert all(c.probeCount <= 3 for c in cl)
+
+
+def test_every_report_section_has_an_interview_area_behind_it():
+    """The bug this file now guards against.
+
+    The report writes a Product score, a Team score, market-size cards and a
+    whole go-to-market section. For months nothing in the interview asked about
+    any of them, so the model either invented content (stripped by the
+    anti-fabrication gate) or wrote filler. Demo audiences noticed: real reports
+    looked nothing like the sample. If a new report section is added, add the
+    area that feeds it or this fails.
+    """
+    from app.analyst import CATEGORIES
+    from app.models import ProbeArea
+
+    covered = {a.value for a in ProbeArea}
+    needs_a_source = {
+        "problem": "problem_evidence",
+        "market": "market_size",
+        "competition": "free_substitute",
+        "model": "business_model",
+        "gtm": "gtm",
+        "product": "product_state",
+        "team": "team",
+    }
+    for key, _ in CATEGORIES:
+        if key in needs_a_source:
+            assert needs_a_source[key] in covered, (
+                f"the report scores '{key}' but no interview area collects it")

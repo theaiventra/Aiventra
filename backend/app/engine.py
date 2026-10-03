@@ -12,12 +12,18 @@ from .models import (
     ARCHETYPES, AREA_LABELS, DEPTH_CONFIG, QUICK_AREAS, AreaState, ProbeArea, Verdict,
 )
 
-Action = Literal["follow_up", "ask_new", "fill_gap", "end"]
+Action = Literal["follow_up", "ask_new", "fill_gap", "deepen", "end"]
 
 # An area may be asked about at most this many times in total, across the normal
 # walk and the gap sweep. Without it, an area we can never get a usable answer
 # for would be asked forever.
 MAX_PROBES_PER_AREA = 3
+
+# An area answered in one sentence produces a report section written from one
+# sentence. Once every area has something usable, go back round and ask for the
+# specifics, while turn budget remains. This is the difference between a nine
+# question interview and a report worth reading.
+DEPTH_PROBES_PER_AREA = 2
 
 
 @dataclass(frozen=True)
@@ -65,6 +71,20 @@ def has_usable_answer(state: AreaState) -> bool:
     if state.verdict is Verdict.UNCLEAR:
         return False
     return True
+
+
+def is_sufficient(checklist: list[AreaState]) -> bool:
+    """Enough to write a report from every section.
+
+    This is the floor, not the target. It is what unlocks "generate now" for a
+    founder who wants to stop; the interview keeps going if they do not.
+    """
+    return all(has_usable_answer(c) for c in checklist)
+
+
+def completeness(checklist: list[AreaState]) -> tuple[int, int]:
+    """Areas with something usable, out of all of them. For the progress rail."""
+    return sum(1 for c in checklist if has_usable_answer(c)), len(checklist)
 
 
 def gaps(checklist: list[AreaState]) -> list[ProbeArea]:
@@ -217,6 +237,17 @@ def decide_next(
         state = lookup.get(area)
         if state is not None and state.volunteered and state.probeCount == 0:
             return Move("ask_new", area)
+
+    # Depth pass. Every area has something usable, but some were covered in a
+    # single sentence. Go back for the specifics that make a section worth
+    # reading, for as long as the turn budget allows. The founder can stop at any
+    # point once is_sufficient() is true, so this costs them nothing.
+    for area in priority:
+        state = lookup.get(area)
+        if (state is not None
+                and state.verdict is Verdict.ANSWERED
+                and 0 < state.probeCount < DEPTH_PROBES_PER_AREA):
+            return Move("deepen", area)
 
     return Move("end")
 

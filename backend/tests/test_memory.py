@@ -1,0 +1,262 @@
+"""
+Memory across sessions, and the boundary that protects it.
+
+The rules worth guarding here are not about features. They are:
+  - no raw transcript is ever stored
+  - a storage failure never costs a founder the report they just earned
+  - every database call carries the USER's token, never a privileged one
+  - the interview still works signed out
+"""
+import asyncio
+import jwt
+import pytest
+from fastapi.testclient import TestClient
+
+from app import db, memory
+from app.auth import Principal
+from app.config import get_settings
+from app.main import app
+from app.models import AreaState, ProbeArea, StartupProfile, Verdict
+
+client = TestClient(app)
+
+SECRET = "test-secret-not-a-real-one"
+PROFILE = StartupProfile(
+    name="InternMatch", oneLiner="Helps college students find internships",
+    stage="idea", targetCustomer="final-year students", industry="education",
+)
+
+
+def token_for(uid: str = "user-1") -> str:
+    return jwt.encode({"sub": uid, "email": f"{uid}@example.com", "aud": "authenticated"},
+                      SECRET, algorithm="HS256")
+
+
+@pytest.fixture
+def configured(monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "supabase_url", "https://example.supabase.co")
+    monkeypatch.setattr(s, "supabase_anon_key", "anon-key")
+    monkeypatch.setattr(s, "supabase_jwt_secret", SECRET)
+    return s
+
+
+# ---------- the auth boundary ----------
+
+def test_memory_endpoints_refuse_anonymous_callers():
+    for path in ("/api/me", "/api/startups", "/api/memory/abc"):
+        r = client.get(path)
+        assert r.status_code in (401, 422), f"{path} allowed an anonymous caller"
+
+    r = client.post("/api/memory/save", json={"profile": PROFILE.model_dump()})
+    assert r.status_code in (401, 422), "saving allowed an anonymous caller"
+
+    r = client.post("/api/evidence", json={"startupId": "x"})
+    assert r.status_code in (401, 422), "evidence allowed an anonymous caller"
+
+
+def test_a_forged_token_is_rejected(configured):
+    forged = jwt.encode({"sub": "someone-else", "aud": "authenticated"},
+                        "wrong-secret", algorithm="HS256")
+    r = client.get("/api/me", headers={"Authorization": f"Bearer {forged}"})
+    assert r.status_code == 401
+
+
+def test_an_expired_token_says_so_rather_than_failing_silently(configured):
+    stale = jwt.encode({"sub": "u", "aud": "authenticated", "exp": 1},
+                       SECRET, algorithm="HS256")
+    r = client.get("/api/me", headers={"Authorization": f"Bearer {stale}"})
+    assert r.status_code == 401
+    assert "expired" in r.json()["detail"].lower()
+
+
+def test_a_valid_token_identifies_the_caller(configured):
+    r = client.get("/api/me", headers={"Authorization": f"Bearer {token_for('u-42')}"})
+    assert r.status_code == 200
+    assert r.json()["userId"] == "u-42"
+
+
+def test_the_interview_still_works_without_an_account():
+    """The aha moment must land before the signup wall, or nobody reaches it."""
+    r = client.post("/api/interview/start", json={"profile": PROFILE.model_dump()})
+    assert r.status_code in (200, 503), "signing in must not be required to start"
+
+
+def test_saving_is_refused_cleanly_when_storage_is_not_set_up(configured, monkeypatch):
+    monkeypatch.setattr(db, "configured", lambda: False)
+    r = client.post("/api/memory/save",
+                    headers={"Authorization": f"Bearer {token_for()}"},
+                    json={"profile": PROFILE.model_dump()})
+    assert r.status_code == 503
+
+
+# ---------- every call must carry the user's own token ----------
+
+def test_the_database_is_always_called_with_the_users_token(configured, monkeypatch):
+    """Row Level Security only protects anything if we pass the user's JWT. Using
+    a privileged key here would bypass the database's own guarantee, which is the
+    whole reason rule 1 cannot recur."""
+    seen: list[str] = []
+
+    async def fake_insert(table, rows, token):
+        seen.append(token)
+        payload = rows if isinstance(rows, list) else [rows]
+        return [{**p, "id": f"{table}-id", "version_no": 1} for p in payload]
+
+    async def fake_select(table, token, params=None):
+        seen.append(token)
+        return []
+
+    async def fake_update(table, token, params, patch):
+        seen.append(token)
+        return [{"id": "x", **patch}]
+
+    monkeypatch.setattr(db, "insert", fake_insert)
+    monkeypatch.setattr(db, "select", fake_select)
+    monkeypatch.setattr(db, "update", fake_update)
+
+    tok = token_for("u-9")
+    r = client.post("/api/memory/save", headers={"Authorization": f"Bearer {tok}"},
+                    json={"profile": PROFILE.model_dump(), "questionsAsked": 20})
+    assert r.status_code == 200, r.text
+    assert seen, "no database calls were made"
+    assert all(t == tok for t in seen), "a call used something other than the user's token"
+
+
+# ---------- what is stored, and what is not ----------
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def test_no_raw_answer_is_ever_written(monkeypatch, configured):
+    """The promise: a short fact per area, never the founder's words."""
+    captured: list[dict] = []
+
+    async def fake_insert(table, rows, token):
+        captured.extend(rows if isinstance(rows, list) else [rows])
+        return rows if isinstance(rows, list) else [rows]
+
+    monkeypatch.setattr(db, "insert", fake_insert)
+
+    secret = "we are secretly pivoting to defence contracts next quarter"
+    checklist = [
+        AreaState(area=ProbeArea.PROBLEM_EVIDENCE, label="The problem",
+                  verdict=Verdict.ANSWERED, probeCount=1,
+                  known="students apply widely and hear nothing",
+                  evidenceQuote=secret),
+        AreaState(area=ProbeArea.TRACTION, label="Early results",
+                  verdict=Verdict.NOT_RESEARCHED, probeCount=1),
+    ]
+    who = Principal("u-1", "u@example.com", token_for())
+    n = run(memory.save_facts(who, "s-1", "st-1", checklist))
+
+    assert n == 2
+    blob = str(captured)
+    assert secret not in blob, "a verbatim answer reached the database"
+    assert "students apply widely" in blob, "the extracted fact should be kept"
+
+
+def test_an_honest_unknown_is_flagged_so_progress_is_measurable(monkeypatch, configured):
+    captured: list[dict] = []
+
+    async def fake_insert(table, rows, token):
+        captured.extend(rows)
+        return rows
+
+    monkeypatch.setattr(db, "insert", fake_insert)
+    checklist = [
+        AreaState(area=ProbeArea.MARKET_SIZE, label="How many people",
+                  verdict=Verdict.NOT_RESEARCHED, probeCount=1),
+        AreaState(area=ProbeArea.PROBLEM_EVIDENCE, label="The problem",
+                  verdict=Verdict.ANSWERED, probeCount=1, known="spoke to 12 students"),
+    ]
+    run(memory.save_facts(Principal("u", "e", token_for()), "s", "st", checklist))
+
+    unknowns = [c for c in captured if c["is_unknown"]]
+    assert len(unknowns) == 1
+    assert unknowns[0]["area"] == "market_size"
+
+
+# ---------- versions and pivots ----------
+
+def _version_harness(monkeypatch, previous: dict | None):
+    writes: list[dict] = []
+
+    async def fake_select(table, token, params=None):
+        if table == "startup_versions":
+            return [previous] if previous else []
+        return [{"id": "st-1", "user_id": "u", "name": "InternMatch"}]
+
+    async def fake_insert(table, rows, token):
+        row = rows if isinstance(rows, dict) else rows[0]
+        writes.append({"table": table, **row})
+        return [{**row, "id": f"{table}-1"}]
+
+    monkeypatch.setattr(db, "select", fake_select)
+    monkeypatch.setattr(db, "insert", fake_insert)
+    return writes
+
+
+def test_a_changed_one_liner_is_recorded_as_a_pivot(monkeypatch, configured):
+    writes = _version_harness(monkeypatch, {
+        "id": "v1", "version_no": 1, "name": "InternMatch",
+        "one_liner": "Helps students find internships",
+        "industry": "education", "stage": "idea",
+        "target_customer": "final-year students",
+    })
+    moved = PROFILE.model_copy(update={
+        "oneLiner": "Helps colleges run their placement process"})
+    run(memory.ensure_startup(Principal("u", "e", token_for()), moved))
+
+    versions = [w for w in writes if w["table"] == "startup_versions"]
+    assert len(versions) == 1
+    assert versions[0]["change_kind"] == "pivot"
+    assert versions[0]["version_no"] == 2
+
+
+def test_an_unchanged_profile_does_not_create_a_new_version(monkeypatch, configured):
+    writes = _version_harness(monkeypatch, {
+        "id": "v1", "version_no": 1, "name": "InternMatch",
+        "one_liner": "Helps college students find internships",
+        "industry": "education", "stage": "idea",
+        "target_customer": "final-year students",
+    })
+    run(memory.ensure_startup(Principal("u", "e", token_for()), PROFILE))
+    assert not [w for w in writes if w["table"] == "startup_versions"], \
+        "re-running an interview must not invent a version"
+
+
+def test_a_renamed_startup_is_a_rename_not_a_pivot(monkeypatch, configured):
+    writes = _version_harness(monkeypatch, {
+        "id": "v1", "version_no": 1, "name": "OldName",
+        "one_liner": "Helps college students find internships",
+        "industry": "education", "stage": "idea",
+        "target_customer": "final-year students",
+    })
+    run(memory.ensure_startup(Principal("u", "e", token_for()), PROFILE))
+    versions = [w for w in writes if w["table"] == "startup_versions"]
+    assert versions and versions[0]["change_kind"] == "rename"
+
+
+# ---------- the briefing a returning founder gets ----------
+
+def test_the_briefing_is_empty_for_a_first_time_founder():
+    assert memory.as_briefing({"sessionCount": 0}) == ""
+    assert memory.as_briefing({}) == ""
+
+
+def test_the_briefing_carries_facts_unknowns_commitments_and_pivots():
+    text = memory.as_briefing({
+        "sessionCount": 2,
+        "lastKnownFacts": [
+            {"area": "customer_specificity", "fact": "final-year CSE students", "is_unknown": False},
+            {"area": "market_size", "fact": None, "is_unknown": True},
+        ],
+        "openCommitments": [{"text": "Speak to ten students outside your course"}],
+        "pivots": [{"pivot_reason": "colleges have the budget, students do not"}],
+    })
+    assert "final-year CSE students" in text
+    assert "market_size" in text
+    assert "Speak to ten students" in text
+    assert "colleges have the budget" in text

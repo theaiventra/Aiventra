@@ -8,6 +8,12 @@ class ProbeArea(str, Enum):
     CUSTOMER_SPECIFICITY = "customer_specificity"
     WHY_NOW = "why_now"
     FREE_SUBSTITUTE = "free_substitute"
+    PRODUCT_STATE = "product_state"
+    MARKET_SIZE = "market_size"
+    GTM = "gtm"
+    PRICING = "pricing"
+    TEAM = "team"
+    EXECUTION = "execution"
     TRACTION = "traction"
     BUSINESS_MODEL = "business_model"
     MOAT = "moat"
@@ -22,6 +28,12 @@ AREA_LABELS: dict[ProbeArea, str] = {
     ProbeArea.CUSTOMER_SPECIFICITY: "Who it is for",
     ProbeArea.WHY_NOW: "Timing",
     ProbeArea.FREE_SUBSTITUTE: "Alternatives",
+    ProbeArea.PRODUCT_STATE: "What exists today",
+    ProbeArea.MARKET_SIZE: "How many people",
+    ProbeArea.GTM: "Reaching customers",
+    ProbeArea.PRICING: "What you would charge",
+    ProbeArea.TEAM: "Who is building it",
+    ProbeArea.EXECUTION: "How fast you move",
     ProbeArea.TRACTION: "Early results",
     ProbeArea.BUSINESS_MODEL: "Making money",
     ProbeArea.MOAT: "Staying ahead",
@@ -40,6 +52,19 @@ AREA_INTENT: dict[ProbeArea, str] = {
         "what has changed recently that makes this a good time for the product",
     ProbeArea.FREE_SUBSTITUTE:
         "what their target customers would most likely do instead if this product did not exist",
+    ProbeArea.PRODUCT_STATE:
+        "what actually exists and works today as opposed to what is planned, and which part is "
+        "technically the hardest",
+    ProbeArea.MARKET_SIZE:
+        "roughly how many people or organisations have this problem, and how they arrived at that",
+    ProbeArea.GTM:
+        "how they would actually reach their first customers, and which route they would start with",
+    ProbeArea.PRICING:
+        "what they would charge, how they arrived at that figure, and what it costs them to serve one customer",
+    ProbeArea.TEAM:
+        "who is building this, what each person does, and what skills are missing",
+    ProbeArea.EXECUTION:
+        "what they have actually finished and shipped recently, and how long it took from deciding to doing",
     ProbeArea.TRACTION:
         "any early results they have measured so far, such as users, sign-ups, revenue or repeat usage",
     ProbeArea.BUSINESS_MODEL:
@@ -62,6 +87,18 @@ AREA_HINTS: dict[ProbeArea, str] = {
         "This might be a change in technology, cost, regulation or customer behaviour. If nothing specific has changed, you can say that.",
     ProbeArea.FREE_SUBSTITUTE:
         "For example: use a free tool, pay for something else, do it manually, or carry on as they are.",
+    ProbeArea.PRODUCT_STATE:
+        "Only what works today. A rough prototype is a fine answer, and so is \u201cnothing yet, just the idea\u201d.",
+    ProbeArea.MARKET_SIZE:
+        "A rough estimate is genuinely fine \u2014 \u201cabout 4,000 students in my city\u201d is more useful than a huge number with no basis. If you have not worked it out, say so.",
+    ProbeArea.GTM:
+        "For example: your own campus, a community you are part of, social media, partnerships, or paid ads.",
+    ProbeArea.PRICING:
+        "If you have not decided, describing your current thinking is fine. It also helps to know roughly what one customer costs you to serve.",
+    ProbeArea.TEAM:
+        "Solo is a perfectly good answer. It helps to know which skills you are missing.",
+    ProbeArea.EXECUTION:
+        "Anything you finished counts \u2014 a landing page, a demo, a conversation you set up. Roughly how long it took is the useful part.",
     ProbeArea.TRACTION:
         "This could be users, sign-ups, customers, revenue, repeat usage or a waiting list. If you have not launched yet, you can say so.",
     ProbeArea.BUSINESS_MODEL:
@@ -104,7 +141,7 @@ QUICK_AREAS: list["ProbeArea"] = []   # populated below, after ProbeArea exists
 
 DEPTH_CONFIG: dict[str, dict] = {
     "quick": {"max_followups": 1, "max_turns": 13, "label": "Quick overview"},
-    "full": {"max_followups": 2, "max_turns": 22, "label": "Full analysis"},
+    "full": {"max_followups": 2, "max_turns": 36, "label": "Full analysis"},
 }
 
 ARCHETYPES: dict[str, dict] = {
@@ -112,10 +149,11 @@ ARCHETYPES: dict[str, dict] = {
         "voice": "A seed investor doing diligence. Direct and efficient, but courteous. Asks for specifics without demanding them.",
         "max_followups": 2,
         "priority": [
-            ProbeArea.PROBLEM_EVIDENCE, ProbeArea.FREE_SUBSTITUTE, ProbeArea.TRACTION,
-            ProbeArea.CUSTOMER_SPECIFICITY, ProbeArea.BUSINESS_MODEL,
-            ProbeArea.LONG_TERM_VISION, ProbeArea.MOAT,
-            ProbeArea.WHY_NOW, ProbeArea.FOUNDER_FIT,
+            ProbeArea.PROBLEM_EVIDENCE, ProbeArea.CUSTOMER_SPECIFICITY,
+            ProbeArea.FREE_SUBSTITUTE, ProbeArea.PRODUCT_STATE, ProbeArea.TRACTION,
+            ProbeArea.BUSINESS_MODEL, ProbeArea.PRICING, ProbeArea.MARKET_SIZE,
+            ProbeArea.GTM, ProbeArea.MOAT, ProbeArea.WHY_NOW,
+            ProbeArea.TEAM, ProbeArea.EXECUTION, ProbeArea.FOUNDER_FIT, ProbeArea.LONG_TERM_VISION,
         ],
     },
     "incubator_panel": {
@@ -123,23 +161,27 @@ ARCHETYPES: dict[str, dict] = {
         "max_followups": 2,
         "priority": [
             ProbeArea.PROBLEM_EVIDENCE, ProbeArea.CUSTOMER_SPECIFICITY, ProbeArea.FOUNDER_FIT,
-            ProbeArea.WHY_NOW, ProbeArea.FREE_SUBSTITUTE, ProbeArea.BUSINESS_MODEL,
-            ProbeArea.LONG_TERM_VISION, ProbeArea.TRACTION, ProbeArea.MOAT,
+            ProbeArea.PRODUCT_STATE, ProbeArea.WHY_NOW, ProbeArea.FREE_SUBSTITUTE,
+            ProbeArea.BUSINESS_MODEL, ProbeArea.PRICING, ProbeArea.GTM,
+            ProbeArea.MARKET_SIZE, ProbeArea.TEAM, ProbeArea.EXECUTION, ProbeArea.LONG_TERM_VISION,
+            ProbeArea.TRACTION, ProbeArea.MOAT,
         ],
     },
     "angel": {
         "voice": "An experienced angel investor. Warm and curious, interested in the founder and their reasoning.",
         "max_followups": 1,
         "priority": [
-            ProbeArea.FOUNDER_FIT, ProbeArea.PROBLEM_EVIDENCE, ProbeArea.WHY_NOW,
-            ProbeArea.CUSTOMER_SPECIFICITY, ProbeArea.LONG_TERM_VISION, ProbeArea.MOAT,
-            ProbeArea.FREE_SUBSTITUTE, ProbeArea.TRACTION, ProbeArea.BUSINESS_MODEL,
+            ProbeArea.FOUNDER_FIT, ProbeArea.PROBLEM_EVIDENCE, ProbeArea.TEAM,
+            ProbeArea.WHY_NOW, ProbeArea.CUSTOMER_SPECIFICITY, ProbeArea.PRODUCT_STATE,
+            ProbeArea.LONG_TERM_VISION, ProbeArea.MOAT, ProbeArea.FREE_SUBSTITUTE,
+            ProbeArea.TRACTION, ProbeArea.MARKET_SIZE, ProbeArea.BUSINESS_MODEL,
+            ProbeArea.PRICING, ProbeArea.GTM, ProbeArea.EXECUTION,
         ],
     },
 }
 
 
-SPECULATIVE_AREAS = {ProbeArea.LONG_TERM_VISION}
+SPECULATIVE_AREAS = {ProbeArea.LONG_TERM_VISION, ProbeArea.MARKET_SIZE}
 
 QUICK_AREAS = [
     ProbeArea.PROBLEM_EVIDENCE,
@@ -272,6 +314,13 @@ class TurnResponse(BaseModel):
     checklist: list[AreaState]
     done: bool
     turnNumber: int
+    """True once every area has something a report can be written from.
+
+    The interview keeps going after this — it starts asking for the specifics
+    that make a section worth reading — but the founder may stop here and get a
+    complete report rather than being held captive.
+    """
+    canFinish: bool = False
 
 
 Confidence = Literal["high", "medium", "low"]
@@ -280,6 +329,9 @@ Tone = Literal["good", "caution", "risk"]
 
 
 class CategoryScore(BaseModel):
+    """A score is a classification against a fixed rubric, not an opinion.
+    toNextLevel carries what the band above requires, so the number is a ladder
+    rather than a verdict."""
     key: str
     label: str
     score: float
@@ -287,6 +339,10 @@ class CategoryScore(BaseModel):
     confidence: Confidence = "medium"
     detail: str = ""
     evidence: str = ""
+    """What the next band up requires. Empty only at the top of the scale."""
+    toNextLevel: str = ""
+    """The rubric band this score was classified into, e.g. "3-4"."""
+    band: str = ""
 
 
 class ToneBlock(BaseModel):

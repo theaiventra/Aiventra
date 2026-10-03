@@ -115,6 +115,9 @@ GEMINI_API_KEY   = <your key>
 MODEL_CHAIN      = gemini:gemini-flash-latest
 EVALUATOR_CHAIN  = gemini:gemini-flash-lite-latest
 TAVILY_API_KEY   = <your search key, optional>
+SUPABASE_URL     = https://<project>.supabase.co
+SUPABASE_ANON_KEY = <anon key>
+SUPABASE_JWT_SECRET = <Project Settings -> API -> JWT Secret>
 ALLOWED_ORIGINS  = http://localhost:3000
 ENV              = production
 ```
@@ -147,6 +150,8 @@ First build takes 5–10 minutes. Verify at `https://<service>.onrender.com/heal
 
 ```
 NEXT_PUBLIC_API_URL = https://<service>.onrender.com
+NEXT_PUBLIC_SUPABASE_URL = https://<project>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY = <anon key>
 ```
 
 No trailing slash.
@@ -228,15 +233,24 @@ tier. A 429 mid-pitch surfaces as a 502 and ends the meeting.
 
 ---
 
-## 7. When Supabase actually arrives
+## 7. Supabase — accounts and memory
 
-Nothing to do now. At Stage 1, when you add accounts and saved reports:
+1. Create a project at `supabase.com`. Free tier is ample; your data is plain text.
+2. **SQL Editor → paste `backend/migrations/001_memory.sql` → Run.** Creates all eleven
+   tables, the enums, the indexes, Row Level Security policies and the signup trigger. Safe
+   to re-run.
+3. **Authentication → Providers:** enable Google and GitHub, and turn on email. Set the
+   redirect URL to `https://<your-domain>/auth/callback`. Skip Apple — it needs the $99/year
+   Apple Developer Program.
+4. **Project Settings → API:** copy the URL and the **anon** key into both Render and Vercel,
+   and the **JWT Secret** into Render only.
 
-1. Supabase project → copy the Postgres connection string
-2. Add `DATABASE_URL` to Render's environment
-3. Tables: `users`, `startups`, `interviews`, `turns`, `reports`
-4. Every query scoped by `user_id` from the first commit — retrofitting per-user scoping is
-   exactly how cross-user data leaks happen
+> **The `service_role` key must never leave the Supabase dashboard.** It bypasses Row Level
+> Security completely. A `NEXT_PUBLIC_` prefix on it would ship full database access to every
+> visitor's browser.
+
+Without these variables the product still works — it simply cannot save, and the dashboard
+falls back to this browser's local storage.
 
 Until then the frontend keeps transcripts and reports in the browser's `localStorage`, which is
 enough for five founders and costs nothing.

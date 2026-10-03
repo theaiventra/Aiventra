@@ -24,6 +24,18 @@ FALLBACK: dict[ProbeArea, str] = {
         "Why is now a good time to build this? Something may have changed recently that makes it possible or needed.",
     ProbeArea.FREE_SUBSTITUTE:
         "If your product did not exist, what would your target customers most likely do instead?",
+    ProbeArea.PRODUCT_STATE:
+        "What works today? Only the parts that actually run \u2014 not what you are planning to add.",
+    ProbeArea.MARKET_SIZE:
+        "Roughly how many people or organisations do you think have this problem, and how did you arrive at that?",
+    ProbeArea.GTM:
+        "How would you reach your first customers? It helps to know which single route you would start with.",
+    ProbeArea.PRICING:
+        "What would you charge, and how did you arrive at that figure?",
+    ProbeArea.TEAM:
+        "Who is building this with you, and which skills are you missing right now?",
+    ProbeArea.EXECUTION:
+        "What is the last thing you finished and shipped for this, and roughly how long did it take?",
     ProbeArea.TRACTION:
         "If you have measured any early results so far, what numbers do you have?",
     ProbeArea.BUSINESS_MODEL:
@@ -110,6 +122,43 @@ FALLBACK_OPTIONS: dict[ProbeArea, list[str]] = {
         "They do it manually",
         "They put up with it and do nothing",
     ],
+    ProbeArea.PRODUCT_STATE: [
+        "A working version people can use",
+        "A rough prototype",
+        "Designs or a landing page only",
+        "Nothing built yet, just the idea",
+    ],
+    ProbeArea.MARKET_SIZE: [
+        "I have a rough estimate I can explain",
+        "I know the number for my campus or city",
+        "I have seen a figure in a report",
+        "I have not worked this out yet",
+    ],
+    ProbeArea.GTM: [
+        "My own campus or community",
+        "Social media and content",
+        "Partnerships with institutions",
+        "Paid ads",
+        "I have not thought about this yet",
+    ],
+    ProbeArea.PRICING: [
+        "A monthly fee per person",
+        "A one-off fee",
+        "Institutions pay, users are free",
+        "I have not decided a price",
+    ],
+    ProbeArea.EXECUTION: [
+        "I ship something most weeks",
+        "I finished the main build recently",
+        "I have made a start but progress is slow",
+        "I have not built anything yet",
+    ],
+    ProbeArea.TEAM: [
+        "Just me",
+        "Me and one co-founder",
+        "A small team of three or more",
+        "Me plus people helping informally",
+    ],
     ProbeArea.TRACTION: [
         "People are paying",
         "People are using it but not paying",
@@ -194,6 +243,7 @@ async def ask(
     missing: str = "",
     unclear: bool = False,
     gap_fill: bool = False,
+    deepen: bool = False,
     known: str = "",
     established: str = "",
 ) -> str:
@@ -231,6 +281,16 @@ async def ask(
             f"Their answer was responsive but light on detail. What would help: {missing or 'something more specific'}. "
             "Ask about the same point again, more specifically, and make clear what kind of detail is useful. "
             "Stay courteous — they may simply not have the information."
+        )
+    elif deepen:
+        # They answered, but briefly. Go one level down rather than re-asking.
+        mode = (
+            f"They have already answered about: {AREA_INTENT[area]}\n"
+            f"What they said: {known or 'see the exchange above'}\n"
+            "Ask ONE more question that goes a level deeper on the SAME topic. Ask for the "
+            "specific thing behind what they said: the example, the number, the name, the "
+            "sequence of events. Do not re-ask what they already answered, and do not imply "
+            "their first answer was inadequate."
         )
     elif known:
         # We already know something here. Ask the sharper version.

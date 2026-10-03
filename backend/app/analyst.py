@@ -16,19 +16,15 @@ from .models import (
     InvestorQuestion, MarketCard, Milestone, ProblemValidation, Report, Risk,
     RoadmapItem, StartupProfile, Swot, ToneBlock, Turn,
 )
-from . import competitors
+from . import competitors, rubric
 from .model_client import complete_json
 from .verify import strip_unsupported_claims, transcript_text
 
 log = logging.getLogger("aiventra.analyst")
 
 # Labels are what the founder reads; keys are what the code uses. Keep the keys.
-CATEGORIES = [
-    ("problem", "The problem"), ("market", "Market"),
-    ("competition", "Competition"), ("model", "Making money"),
-    ("gtm", "Reaching customers"), ("product", "Product"),
-    ("team", "Team"), ("readiness", "Ready for investors"),
-]
+# Derived from the rubric, so a scored category always has a rubric behind it.
+CATEGORIES = [(k, rubric.RUBRICS[k]["label"]) for k in rubric.CATEGORY_KEYS]
 
 MARKET_CARDS = [
     ("size", "Market size"), ("growth", "Growth"), ("audience", "Target audience"),
@@ -86,14 +82,27 @@ async def _j(prompt: str, ctx: str, tokens: int, temp: float = 0.35) -> dict:
 
 async def _scores(ctx: str) -> dict:
     keys = ", ".join(k for k, _ in CATEGORIES)
-    return await _j(f"""Score this startup 0-10 on each category. Be honest; most idea-stage startups score 3-6.
-An area the founder could not answer scores low, and the reason must say why.
+    return await _j(f"""Score this startup on each category by CLASSIFYING it against the rubric
+below. Do not invent a number and justify it afterwards: find the band whose description matches
+what the founder actually said, then pick a value inside that band.
+
+Anchor on EVIDENCE, never on how good the idea sounds. A brilliant idea nobody has tested scores
+low. A dull idea with paying customers scores high. An area the founder could not answer scores in
+the lowest band, and the reason must say so plainly rather than guessing upward.
+
+Most idea-stage startups land in the 3-6 range. That is normal and not a criticism.
+
+THE RUBRIC — these bands are fixed, use them exactly:
+
+{rubric.all_as_prompt()}
 
 Return JSON:
 {{"overall": <float>,
  "headline": "<one sentence, max 40 words, the honest summary>",
- "scores": [{{"key":"problem","score":<float>,"reason":"<max 12 words>","confidence":"high|medium|low",
-   "detail":"<2-4 sentences of reasoning>","evidence":"<max 10 words, what evidence exists or is absent>"}} ... one for each of: {keys}],
+ "scores": [{{"key":"problem","band":"<the band you chose, e.g. 3-4>","score":<float inside that band>,
+   "reason":"<max 12 words>","confidence":"high|medium|low",
+   "detail":"<2-4 sentences: which band and WHY, quoting what they said or did not say>",
+   "evidence":"<max 10 words, what evidence exists or is absent>"}} ... one for each of: {keys}],
  "executive": {{"strengths":["<4 full sentences>"],"risks":["<4 full sentences>"],"nextSteps":["<4 full sentences>"]}}}}""",
                     ctx, 3000)
 
@@ -196,6 +205,38 @@ def _pick(v, allowed, default):
     return v if v in allowed else default
 
 
+def _score_for(key: str, label: str, raw: dict, c) -> CategoryScore:
+    """Build one score, with Python owning the number.
+
+    The model classifies into a band; we reconcile the number to that band. If it
+    claims band 3-4 and then writes 8.5, the band wins — the classification is the
+    judgement we asked for and the number is just its label.
+    """
+    score = _clamp(raw.get("score"))
+    band = str(raw.get("band", "")).strip()
+
+    declared = None
+    if "-" in band:
+        try:
+            lo, hi = (float(x) for x in band.split("-", 1))
+            declared = (lo, hi)
+        except ValueError:
+            declared = None
+    if declared and not (declared[0] <= score <= declared[1]):
+        score = round((declared[0] + declared[1]) / 2, 1)
+
+    actual = rubric.band_for(key, score)
+    return CategoryScore(
+        key=key, label=label, score=score,
+        reason=c(raw.get("reason")) or _provisional(label),
+        confidence=_pick(raw.get("confidence"), ("high", "medium", "low"), "medium"),
+        detail=c(raw.get("detail")),
+        evidence=str(raw.get("evidence", ""))[:80],
+        band=f"{actual[0]}-{actual[1]}" if actual else "",
+        toNextLevel=rubric.next_level(key, score),
+    )
+
+
 TONES = ("good", "caution", "risk")
 SEVS = ("critical", "high", "medium", "low")
 
@@ -217,8 +258,20 @@ async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Repor
     )
 
     said = transcript_text(transcript)
+    # Two different rules, because there are two different kinds of number.
+    #
+    # c()  — gates ASSESSMENT: anything asserting a fact about this founder's
+    #        business. A figure they never said must never be asserted back at
+    #        them. This is the promise the product is built on.
+    #
+    # a()  — passes ADVICE through: recommendations, targets, next steps,
+    #        mitigations, roadmap items. "Aim for 20 students before drawing
+    #        conclusions" is a suggestion, not a claim about their traction, and
+    #        gating it was deleting the most useful third of every report.
     c = lambda s: strip_unsupported_claims(str(s or ""), said)
     clist = lambda xs, n: [c(x) for x in (xs or [])[:n] if c(x)]
+    a = lambda s: " ".join(str(s or "").split())[:600]
+    alist = lambda xs, n: [a(x) for x in (xs or [])[:n] if a(x)]
 
     def tone_block(d) -> ToneBlock:
         d = d if isinstance(d, dict) else {}
@@ -226,23 +279,14 @@ async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Repor
                          tone=_pick(d.get("tone"), TONES, "caution"))
 
     raw_scores = {str(s.get("key")): s for s in scores_d.get("scores", []) if isinstance(s, dict)}
-    scores = [
-        CategoryScore(
-            key=k, label=lbl,
-            score=_clamp(raw_scores.get(k, {}).get("score")),
-            reason=c(raw_scores.get(k, {}).get("reason")) or _provisional(lbl),
-            confidence=_pick(raw_scores.get(k, {}).get("confidence"), ("high", "medium", "low"), "medium"),
-            detail=c(raw_scores.get(k, {}).get("detail")),
-            evidence=str(raw_scores.get(k, {}).get("evidence", ""))[:80],
-        ) for k, lbl in CATEGORIES
-    ]
+    scores = [_score_for(k, lbl, raw_scores.get(k, {}), c) for k, lbl in CATEGORIES]
     overall = _clamp(scores_d.get("overall"), default=round(sum(s.score for s in scores) / len(scores), 1))
 
     ex = scores_d.get("executive") or {}
     executive = ExecutiveSummary(
         strengths=clist(ex.get("strengths"), 4),
         risks=clist(ex.get("risks"), 4),
-        nextSteps=clist(ex.get("nextSteps"), 4),
+        nextSteps=alist(ex.get("nextSteps"), 4),
     )
 
     p = pm_d.get("problem") or {}
@@ -256,7 +300,7 @@ async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Repor
                         tone=_pick(a.get("tone"), TONES, "caution"))
             for a in (p.get("alternatives") or [])[:4] if isinstance(a, dict)
         ],
-        recommendations=clist(p.get("recommendations"), 4),
+        recommendations=alist(p.get("recommendations"), 4),
     )
 
     raw_market = {str(m.get("key")): m for m in (pm_d.get("market") or []) if isinstance(m, dict)}
@@ -299,7 +343,7 @@ async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Repor
     business = BusinessModelBlock(
         revenue=c(bm.get("revenue")), pricing=c(bm.get("pricing")), margins=c(bm.get("margins")),
         scalability=c(bm.get("scalability")), recurring=c(bm.get("recurring")),
-        risks=clist(bm.get("risks"), 4), recommendations=clist(bm.get("recommendations"), 4),
+        risks=clist(bm.get("risks"), 4), recommendations=alist(bm.get("recommendations"), 4),
     )
 
     g = cmg_d.get("gtm") or {}
@@ -311,14 +355,14 @@ async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Repor
         ],
         acquisition=c(g.get("acquisition")), sales=c(g.get("sales")),
         marketing=c(g.get("marketing")), earlyAdopters=c(g.get("earlyAdopters")),
-        recommendations=clist(g.get("recommendations"), 4),
+        recommendations=alist(g.get("recommendations"), 4),
     )
 
     risks = [
         Risk(id=f"r{i+1}", title=str(x.get("title", ""))[:120] or "Risk",
              severity=_pick(x.get("severity"), SEVS, "medium"),
              description=c(x.get("description")), whyItMatters=c(x.get("whyItMatters")),
-             mitigation=c(x.get("mitigation")))
+             mitigation=a(x.get("mitigation")))
         for i, x in enumerate((rs_d.get("risks") or [])[:8]) if isinstance(x, dict)
     ]
 
@@ -336,21 +380,21 @@ async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Repor
         missingEvidence=clist(iv.get("missingEvidence"), 6),
         milestones=[
             Milestone(title=str(m.get("title", ""))[:120], timeframe=str(m.get("timeframe", ""))[:30],
-                      body=c(m.get("body")))
+                      body=a(m.get("body")))
             for m in (iv.get("milestones") or [])[:4] if isinstance(m, dict)
         ],
-        recommendation=c(iv.get("recommendation")),
+        recommendation=a(iv.get("recommendation")),
     )
 
     questions = [
         InvestorQuestion(question=str(q.get("question", ""))[:300], why=c(q.get("why")),
-                         goodAnswer=c(q.get("goodAnswer")), category=str(q.get("category", "General"))[:24])
+                         goodAnswer=a(q.get("goodAnswer")), category=str(q.get("category", "General"))[:24])
         for q in (inv_d.get("questions") or [])[:12] if isinstance(q, dict) and q.get("question")
     ]
 
     roadmap = [
         RoadmapItem(id=f"m{i+1}", week=str(x.get("week", ""))[:24], title=str(x.get("title", ""))[:120],
-                    body=c(x.get("body")), priority=_pick(x.get("priority"), SEVS, "medium"),
+                    body=a(x.get("body")), priority=_pick(x.get("priority"), SEVS, "medium"),
                     impact=_pick(x.get("impact"), ("high", "medium", "low"), "medium"),
                     difficulty=_pick(x.get("difficulty"), ("low", "medium", "high"), "medium"),
                     owner=str(x.get("owner", "Founder"))[:40])
@@ -427,6 +471,7 @@ Return JSON:
     said = transcript_text(transcript)
     c = lambda x: strip_unsupported_claims(str(x or ""), said)
     clean_list = lambda xs, n: [c(x) for x in (xs or [])[:n] if c(x)]
+    a = lambda s: " ".join(str(s or "").split())[:600]
 
     raw = {str(s.get("key")): s for s in (data.get("scores") or []) if isinstance(s, dict)}
     scores = [
@@ -450,5 +495,5 @@ Return JSON:
         weaknesses=clean_list(data.get("weaknesses"), 3),
         biggestRisk=str(data.get("biggestRisk", ""))[:80],
         riskWhy=c(data.get("riskWhy")),
-        nextStep=c(data.get("nextStep")),
+        nextStep=a(data.get("nextStep")),
     )

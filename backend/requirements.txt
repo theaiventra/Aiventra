@@ -11,3 +11,6 @@ pytest>=8.3
 # PDF export only. Needs the GTK runtime on Windows; the import is lazy, so the
 # server runs fine without it and only /api/report/pdf fails.
 weasyprint>=62
+
+# Verifying Supabase's JWTs. Signature check only — no session storage.
+pyjwt>=2.9

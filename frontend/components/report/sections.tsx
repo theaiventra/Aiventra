@@ -71,6 +71,19 @@ export function Scores({ scores }: { scores: CategoryScore[] }) {
             <div className="measure mt-4 pl-[68px]">
               <p className="text-sm leading-relaxed text-ink-600 dark:text-ink-300">{s.detail}</p>
               {s.evidence && <p className="mt-2 text-xs text-ink-400">Evidence: {s.evidence}</p>}
+
+              {/* The score as a ladder rather than a verdict: every number comes
+                  with the specific thing that would raise it. */}
+              {s.toNextLevel && (
+                <div className="mt-4 border-l-2 border-ink-900 pl-3.5 dark:border-ink-100">
+                  <span className="text-micro font-semibold uppercase text-ink-400">
+                    To reach the next level{s.band ? ` (you are at ${s.band})` : ""}
+                  </span>
+                  <p className="mt-1 text-sm leading-relaxed text-ink-800 dark:text-ink-200">
+                    {s.toNextLevel}
+                  </p>
+                </div>
+              )}
             </div>
           </Disclose>
         </div>

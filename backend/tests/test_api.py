@@ -216,7 +216,7 @@ def test_start_returns_first_question_and_full_checklist():
     body = r.json()
     assert body["reply"]["role"] == "ai"
     assert body["reply"]["area"] == "problem_evidence"
-    assert len(body["checklist"]) == 9
+    assert len(body["checklist"]) == 15
 
 
 def test_vague_answer_produces_a_follow_up_on_the_same_area():
@@ -270,7 +270,7 @@ def test_report_strips_numbers_the_founder_never_said():
     assert r.status_code == 200
     report = r.json()
     assert "90000" not in json.dumps(report), "fabricated number reached the report"
-    assert len(report["scores"]) == 8
+    assert len(report["scores"]) == 13
     assert len(report["questions"]) == 12
     assert len(report["market"]) == 6
     assert report["investor"]["wouldInvest"] == "not-yet"
@@ -388,8 +388,11 @@ def test_quick_start_returns_six_areas():
 
 
 def test_full_start_returns_every_area():
+    """Every section the report writes must have an area feeding it. The report
+    was writing a go-to-market section and Product and Team scores from areas the
+    interview never asked about, which is why real reports read thin."""
     r = client.post("/api/interview/start", json={"profile": PROFILE, "depth": "full"})
-    assert len(r.json()["checklist"]) == 9
+    assert len(r.json()["checklist"]) == 15
 
 
 def test_quick_report_has_the_compact_shape():

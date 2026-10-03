@@ -89,6 +89,9 @@ def test_every_area_has_written_options_that_pass_their_own_rules(area):
     for o in written:
         assert not any(ch.isdigit() for ch in o), f"{area}: {o!r} contains a figure"
         assert len(o.split()) <= 12
-    # and at least one is the unflattering answer
+    # At least one option must be the answer nobody wants to give. A menu of
+    # only impressive answers is a leading question. For the team area that
+    # answer is "just me", which is honest rather than negative.
     lowered = " ".join(written).lower()
-    assert any(w in lowered for w in ("not", "nothing", "no ", "new to it"))
+    assert any(w in lowered for w in
+               ("not", "nothing", "no ", "new to it", "just me", "only"))

@@ -13,6 +13,10 @@ export interface CategoryScore {
   confidence: Confidence;
   detail: string;
   evidence?: string;
+  /** The rubric band this was classified into, e.g. "3-4". */
+  band?: string;
+  /** What the band above requires. Empty only at the top of the scale. */
+  toNextLevel?: string;
 }
 
 export interface Finding {
