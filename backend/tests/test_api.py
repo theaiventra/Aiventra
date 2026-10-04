@@ -24,7 +24,8 @@ requires_weasyprint = pytest.mark.skipif(
     reason="WeasyPrint not loadable here (GTK runtime missing). PDF export still works on Render.",
 )
 
-from app import analyst, competitors, evaluator, investor, pitch, questioner
+from app import (analyst, competitors, evaluator, investor, market, pitch,
+                 plan, questioner, signals)
 from app.main import app
 
 client = TestClient(app)
@@ -165,6 +166,61 @@ def stub_models(monkeypatch):
         return [_R("Yoodli pricing", "https://yoodli.ai/pricing")]
     monkeypatch.setattr(competitors, "search_many", fake_search_many)
     monkeypatch.setattr(competitors, "has_search", lambda: True)
+
+    # The market agent also talks to the web and to its own model call.
+    async def fake_market_json(prompt, **k):
+        if "web search queries" in prompt:
+            return {"queries": ["engineering graduates india"]}
+        if "Pull out what the results" in prompt:
+            return {"summary": "Mostly national figures.", "findings": [
+                {"label": "Size of the segment", "claim": "Graduates per year",
+                 "figure": "1.5 million", "period": "2026", "citations": [1]}]}
+        return {"verdict": "not_comparable", "gap": "Different scope.",
+                "whatToCount": "Count your own campus."}
+    monkeypatch.setattr(market, "complete_json", fake_market_json)
+    monkeypatch.setattr(market, "search_many", fake_search_many)
+    monkeypatch.setattr(market, "has_search", lambda: True)
+
+    async def fake_signals_json(prompt, **k):
+        if "web search queries" in prompt:
+            return {"queries": ["dental ai funding"]}
+        return {"summary": "Two funded players.", "heat": "active", "signals": [
+            {"kind": "funding", "headline": "A similar company raised",
+             "who": "ToothCo", "amount": "$12M", "date": "March 2026",
+             "soWhat": "Someone is funded to do nearly this.", "citations": [1]}],
+            "whatThisMeans": "Validation and a warning.", "nothingFoundOn": []}
+    monkeypatch.setattr(signals, "complete_json", fake_signals_json)
+    monkeypatch.setattr(signals, "search_many", fake_search_many)
+    monkeypatch.setattr(signals, "has_search", lambda: True)
+
+    async def fake_plan_json(prompt, **k):
+        if "path forward" in prompt:
+            return {"pivots": [{"pivot": "Sell to placement cells",
+                                "trigger": "If ten students will not pay",
+                                "keeps": "The matching", "changes": "The buyer",
+                                "difficulty": "medium"}],
+                    "pivotNote": "Too early to pivot.",
+                    "milestones": [{"milestone": "Twenty students have used it",
+                                    "whyInvestorsCare": "Real demand",
+                                    "doneWhen": "Problem reaches band 5-6"}],
+                    "readyToRaise": "not_yet",
+                    "raiseNote": "Not ready. Nothing tested outside your circle.",
+                    "applyTo": [{"kind": "incubator", "whatKind": "A campus incubator",
+                                 "whatTheyLookFor": "A demo and some users",
+                                 "whenReady": "After twenty students"}]}
+        return {"oneThing": "Message ten final-year students this week.",
+                "thisWeek": [{"action": "Message ten students outside your course",
+                              "why": "Problem is band 3-4", "timeEstimate": "2 hours",
+                              "doneWhen": "Ten replies"}],
+                "validate": [{"question": "What did you do last time you looked?",
+                              "whyAsk": "Tests the problem",
+                              "whatWouldChangeYourMind": "They found one easily"},
+                             {"question": "Would you pay for this?",
+                              "whyAsk": "x", "whatWouldChangeYourMind": "y"}],
+                "biggestRisk": {"risk": "No payer", "whyFatal": "No revenue at any volume.",
+                                "killCondition": "Ten students refuse to pay",
+                                "cheapestTest": "Ask the next ten"}}
+    monkeypatch.setattr(plan, "complete_json", fake_plan_json)
 
     async def fake_investor(*a, **k):
         return "Your competition score is 3.8. Why would anyone pay you instead of using ChatGPT?"
@@ -771,3 +827,51 @@ def test_the_pdf_includes_the_competition_and_sources():
     r = client.post("/api/report/pdf", json=report)
     assert r.status_code == 200
     assert r.content[:5] == b"%PDF-"
+
+
+def test_the_report_carries_researched_market_figures():
+    """The market section used to be written only from the founder's own words.
+    It now goes and looks, and a figure must trace to a fetched page."""
+    body = {"profile": PROFILE, "transcript": TRANSCRIPT,
+            "checklist": [{"area": "market_size", "label": "How many people",
+                           "verdict": "answered", "probeCount": 1,
+                           "known": "about 4,000 in my college"}]}
+    d = client.post("/api/report", json=body).json()
+
+    m = d["marketResearch"]
+    assert m["researched"] is True
+    assert "4,000" in m["founderEstimate"], "their own estimate must be carried through"
+    assert m["whatToCount"], "it must name the cheap thing they can count"
+
+    sized = next(f for f in m["findings"] if f["figure"])
+    assert sized["sources"], "a stated figure with no source is the failure this prevents"
+
+
+def test_the_report_carries_live_sector_news():
+    """Funding, acquisitions and shutdowns in the founder's space, each traced to
+    the page it came from."""
+    d = client.post("/api/report", json=BODY).json()
+    live = d["live"]
+
+    assert live["researched"] is True
+    assert live["searchedAt"], "a sector read without a date goes stale silently"
+    assert live["heat"] in ("quiet", "active", "crowded", "consolidating", "unknown")
+
+    event = live["signals"][0]
+    assert event["sources"], "an uncited event is a recollection, not news"
+    assert event["soWhat"], "an event with no implication is trivia"
+
+
+def test_the_report_ends_with_decisions_not_observations():
+    """Founders need decisions. Every priority must be finishable, every pivot
+    conditional, and a leading question must never reach them."""
+    d = client.post("/api/report", json=BODY).json()
+    p = d["plan"]
+
+    assert p["oneThing"]
+    assert p["thisWeek"] and all(x["doneWhen"] for x in p["thisWeek"])
+    assert all("would you pay" not in q["question"].lower() for q in p["customerQuestions"])
+    assert p["biggestRisk"]["killCondition"]
+    assert all(x["trigger"] for x in p["pivots"]), "a pivot without a trigger is a verdict"
+    assert p["readyToRaise"] in ("not_yet", "nearly", "yes")
+    assert p["applyTo"], "it should say where to apply"

@@ -29,6 +29,11 @@ export interface StartupProfile {
   country: string;
 }
 
+export interface OpenCommitment {
+  id: string;
+  text: string;
+}
+
 export interface AreaState {
   area: ProbeArea;
   label: string;

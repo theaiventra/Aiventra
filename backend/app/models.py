@@ -282,15 +282,31 @@ class EvaluatorOutput(BaseModel):
     isQuestion: bool = False
 
 
+class OpenCommitment(BaseModel):
+    """Something the founder said they would do, still unresolved."""
+    id: str
+    text: str
+
+
 class StartRequest(BaseModel):
     profile: StartupProfile
     archetype: Archetype = "seed_vc"
     depth: Depth = "full"
+    """Set for a returning founder, so the interview opens from what it already
+    knows rather than from a blank sheet."""
+    startupId: Optional[str] = None
 
 
 class StartResponse(BaseModel):
     reply: Message
     checklist: list[AreaState]
+    """Plain-English note of what the interview remembers, shown before the first
+    question. Empty for a first-time founder."""
+    remembered: str = ""
+    """How many times they have been through this before."""
+    sessionCount: int = 0
+    """What they said they would do last time. The question no chatbot can ask."""
+    openCommitments: list[OpenCommitment] = []
 
 
 class TurnRequest(BaseModel):
@@ -307,6 +323,13 @@ class TurnRequest(BaseModel):
     wording is the problem.
     """
     helpCount: int = 0
+    """The memory briefing, passed back by the client each turn.
+
+    The server holds no session state, so the client carries this the same way it
+    carries the transcript. It is the machine-readable version of what earlier
+    sessions established.
+    """
+    remembered: str = ""
 
 
 class TurnResponse(BaseModel):
@@ -399,6 +422,139 @@ class Competitor(BaseModel):
     False means the model supplied this from general knowledge — the UI must
     say so rather than presenting it as researched fact."""
     verified: bool = False
+
+
+class Priority(BaseModel):
+    """Something one person can finish inside a week with no money."""
+    rank: int = 1
+    action: str = ""
+    why: str = ""
+    timeEstimate: str = ""
+    """A checkable condition, so they know when it is actually done."""
+    doneWhen: str = ""
+
+
+class ValidationQuestion(BaseModel):
+    """Asks what someone ALREADY does. "Would you use this?" gets a yes from
+    everyone and teaches the founder nothing, so it is filtered out."""
+    question: str
+    whyAsk: str = ""
+    whatWouldChangeYourMind: str = ""
+
+
+class BiggestRisk(BaseModel):
+    risk: str = ""
+    whyFatal: str = ""
+    """The observable result that would prove it fatal. Without this, a risk is
+    just a worry."""
+    killCondition: str = ""
+    cheapestTest: str = ""
+
+
+class PivotOption(BaseModel):
+    """Never a verdict. A founder with no evidence yet should not be told to
+    pivot; they should be told which result would mean they must."""
+    rank: int = 1
+    pivot: str = ""
+    trigger: str = ""
+    keeps: str = ""
+    changes: str = ""
+    difficulty: Literal["low", "medium", "high"] = "medium"
+
+
+class RaiseMilestone(BaseModel):
+    """What must be true before raising makes sense. Named distinctly from the
+    investor-perspective Milestone, which is a different thing."""
+    order: int = 1
+    milestone: str = ""
+    whyInvestorsCare: str = ""
+    doneWhen: str = ""
+
+
+class ApplicationTarget(BaseModel):
+    """A TYPE of institution and what it published about its own criteria.
+
+    Deliberately not individual investors: naming a person and characterising how
+    they behave is a different product, and one with real legal exposure.
+    """
+    kind: Literal["incubator", "accelerator", "competition", "grant", "programme"] = "programme"
+    whatKind: str = ""
+    whatTheyLookFor: str = ""
+    whenReady: str = ""
+
+
+class DecisionPlan(BaseModel):
+    """What to actually do. The other agents observe; this one decides."""
+    oneThing: str = ""
+    thisWeek: list[Priority] = []
+    customerQuestions: list[ValidationQuestion] = []
+    biggestRisk: BiggestRisk = BiggestRisk()
+    pivots: list[PivotOption] = []
+    """Whether a pivot is warranted yet, honestly."""
+    pivotNote: str = ""
+    milestones: list[RaiseMilestone] = []
+    readyToRaise: Literal["not_yet", "nearly", "yes"] = "not_yet"
+    raiseNote: str = ""
+    applyTo: list[ApplicationTarget] = []
+
+
+class MarketSignal(BaseModel):
+    """One thing that actually happened in this space, with its source."""
+    kind: Literal["funding", "acquisition", "launch", "shutdown", "regulation", "other"] = "other"
+    headline: str
+    who: str = ""
+    """Only ever what the source states. Never estimated or converted."""
+    amount: str = ""
+    """Empty when the source gave none. An undated event is marked, not guessed."""
+    date: str = ""
+    soWhat: str = ""
+    sources: list[Source] = []
+
+
+class LiveIntelligence(BaseModel):
+    """What is happening in this sector right now.
+
+    searchedAt matters: "current" decays, and a founder reading this in three
+    months needs to know when it was true.
+    """
+    researched: bool = False
+    searchedAt: str = ""
+    heat: Literal["quiet", "active", "crowded", "consolidating", "unknown"] = "unknown"
+    summary: str = ""
+    signals: list[MarketSignal] = []
+    """Even-handed on purpose: the opportunity and the threat, both named."""
+    whatThisMeans: str = ""
+    nothingFoundOn: list[str] = []
+    sources: list[Source] = []
+
+
+class MarketFinding(BaseModel):
+    """One thing the research actually established, with its source."""
+    label: str
+    claim: str
+    """Shown only when a fetched page backs it. An invented market size is the
+    first number a selection panel attacks."""
+    figure: str = ""
+    period: str = ""
+    sources: list[Source] = []
+    verified: bool = False
+
+
+class MarketIntelligence(BaseModel):
+    """Output of the market research agent."""
+    researched: bool = False
+    summary: str = ""
+    """What the founder themselves estimated, in their own words."""
+    founderEstimate: str = ""
+    verdict: Literal["aligned", "founder_too_small", "founder_too_large",
+                     "not_comparable", "no_estimate"] = "no_estimate"
+    """How their number and the published ones compare, honestly about both."""
+    gap: str = ""
+    """The cheap thing they could count themselves to firm this up."""
+    whatToCount: str = ""
+    findings: list[MarketFinding] = []
+    notFound: list[str] = []
+    sources: list[Source] = []
 
 
 class MarketGap(BaseModel):
@@ -530,6 +686,9 @@ class Report(BaseModel):
     market: list[MarketCard] = []
     competitors: list[Competitor] = []
     competitive: CompetitiveIntelligence = CompetitiveIntelligence()
+    marketResearch: MarketIntelligence = MarketIntelligence()
+    live: LiveIntelligence = LiveIntelligence()
+    plan: DecisionPlan = DecisionPlan()
     businessModel: BusinessModelBlock = BusinessModelBlock()
     gtm: GoToMarket = GoToMarket()
     risks: list[Risk] = []

@@ -7,7 +7,9 @@ import { HelpPanel } from "@/components/Term";
 import { Dial, Radar } from "@/components/report/charts";
 import { Meta, Section } from "@/components/report/primitives";
 import {
-  Checklist, Competition, Edge, Executive, ExportBar, Gtm, Investor, Market, Model,
+  Checklist, Competition, Decisions, Edge, Executive, ExportBar, Gtm, Investor, Live,
+  Market,
+  MarketResearch, Model,
   Problem, Questions, Risks, Roadmap, Scores, SwotGrid,
 } from "@/components/report/sections";
 import { Button, Chip, Divider, Label, Logo, TONE, cn, toneForScore } from "@/components/ui";
@@ -16,11 +18,28 @@ import { FULL_REPORT } from "@/lib/report-mock";
 import type { FullReport } from "@/lib/report-types";
 
 const NAV: [string, string][] = [
-  ["summary", "Summary"], ["scores", "Scores"], ["problem", "The problem"], ["market", "Market"],
-  ["competition", "Competition"], ["edge", "Where you can win"], ["model", "Making money"], ["gtm", "Reaching customers"], ["risks", "Risks"],
+  ["decisions", "What to do now"], ["summary", "Summary"], ["scores", "Scores"], ["problem", "The problem"], ["market", "Market"],
+  ["competition", "Competition"], ["live", "This space now"], ["edge", "Where you can win"], ["model", "Making money"], ["gtm", "Reaching customers"], ["risks", "Risks"],
   ["swot", "SWOT"], ["investor", "Investor view"], ["questions", "Questions"],
   ["roadmap", "Roadmap"], ["actions", "Actions"],
 ];
+
+const EMPTY_PLAN = {
+  oneThing: "", thisWeek: [], customerQuestions: [],
+  biggestRisk: { risk: "", whyFatal: "", killCondition: "", cheapestTest: "" },
+  pivots: [], pivotNote: "", milestones: [],
+  readyToRaise: "not_yet" as const, raiseNote: "", applyTo: [],
+};
+
+const EMPTY_LIVE = {
+  researched: false, searchedAt: "", heat: "unknown" as const, summary: "",
+  signals: [], whatThisMeans: "", nothingFoundOn: [], sources: [],
+};
+
+const EMPTY_MARKET = {
+  researched: false, summary: "", founderEstimate: "", verdict: "no_estimate" as const,
+  gap: "", whatToCount: "", findings: [], notFound: [], sources: [],
+};
 
 const EMPTY_EDGE = {
   researched: false, summary: "", competitors: [], gaps: [],
@@ -144,12 +163,17 @@ export default function Report({ params }: { params: { id: string } }) {
           </nav>
 
           <main className="min-w-0 flex-1 space-y-14">
-            <Section id="summary" number="01" title="Executive summary"
+            <Section id="decisions" number="01" title="What to do now"
+              subtitle="Decisions, not observations. The analysis behind them follows.">
+              <Decisions data={report.plan ?? EMPTY_PLAN} />
+            </Section>
+
+            <Section id="summary" number="02" title="Executive summary"
               subtitle="What matters most, in the order it matters.">
               <Executive data={report.executive} />
             </Section>
 
-            <Section id="scores" number="02" title="Ready for investors?"
+            <Section id="scores" number="03" title="Ready for investors?"
               subtitle="Eight categories. Expand any score for the reasoning behind it.">
               <div className="grid gap-12 lg:grid-cols-[1fr_360px]">
                 <Scores scores={report.scores} />
@@ -157,57 +181,66 @@ export default function Report({ params }: { params: { id: string } }) {
               </div>
             </Section>
 
-            <Section id="problem" number="03" title="Is the problem real?"
+            <Section id="problem" number="04" title="Is the problem real?"
               subtitle="Whether the problem is real, urgent, frequent and evidenced.">
               <Problem data={report.problem} />
             </Section>
 
-            <Section id="market" number="04" title="Market">
-              <Market cards={report.market} />
+            <Section id="market" number="05" title="Market"
+              subtitle="Your own estimate, next to what is actually published.">
+              <MarketResearch data={report.marketResearch ?? EMPTY_MARKET} />
+              <div className="mt-12">
+                <Market cards={report.market} />
+              </div>
             </Section>
 
-            <Section id="competition" number="05" title="Competition"
+            <Section id="competition" number="06" title="Competition"
               subtitle="Everything a customer could use instead, including the free options and doing nothing.">
               <Competition rows={report.competitors} intel={report.competitive} />
             </Section>
 
-            <Section id="edge" number="06" title="Where you can win"
+            <Section id="live" number="07" title="This space right now"
+              subtitle="Funding, acquisitions and closures in your market, with dates and sources.">
+              <Live data={report.live ?? EMPTY_LIVE} />
+            </Section>
+
+            <Section id="edge" number="08" title="Where you can win"
               subtitle="The openings the competition leaves you, and what to do with them.">
               <Edge data={report.competitive ?? EMPTY_EDGE} />
             </Section>
 
-            <Section id="model" number="07" title="How it makes money">
+            <Section id="model" number="09" title="How it makes money">
               <Model data={report.businessModel} />
             </Section>
 
-            <Section id="gtm" number="08" title="Reaching customers">
+            <Section id="gtm" number="10" title="Reaching customers">
               <Gtm data={report.gtm} />
             </Section>
 
-            <Section id="risks" number="09" title="Risks"
+            <Section id="risks" number="11" title="Risks"
               subtitle="Ranked by severity, each with why it matters and how to defuse it.">
               <Risks risks={report.risks} />
             </Section>
 
-            <Section id="swot" number="10" title="Strengths and weaknesses">
+            <Section id="swot" number="12" title="Strengths and weaknesses">
               <SwotGrid data={report.swot} />
             </Section>
 
-            <Section id="investor" number="11" title="Investor perspective"
+            <Section id="investor" number="13" title="Investor perspective"
               subtitle="Written as a seed partner would write it after the meeting.">
               <Investor data={report.investor} />
             </Section>
 
-            <Section id="questions" number="12" title="Questions to prepare for">
+            <Section id="questions" number="14" title="Questions to prepare for">
               <Questions items={report.questions} />
             </Section>
 
-            <Section id="roadmap" number="13" title="90-day roadmap"
+            <Section id="roadmap" number="15" title="90-day roadmap"
               subtitle="Sequenced so the cheapest disconfirming test comes first.">
               <Roadmap items={report.roadmap} />
             </Section>
 
-            <Section id="actions" number="14" title="Action checklist" ai={false}
+            <Section id="actions" number="16" title="Action checklist" ai={false}
               subtitle="Tick these off as you go.">
               <Checklist items={report.checklist} />
             </Section>

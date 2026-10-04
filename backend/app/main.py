@@ -18,7 +18,7 @@ from .models import (
     AREA_HINTS, AREA_LABELS, ARCHETYPES, InvestorRequest, Message, PitchDebrief, QuickReport,
     PitchDebriefRequest, PitchTurnRequest, PitchTurnResponse, Report,
     AreaState, Archetype, Depth, ProbeArea, ReportRequest, StartRequest, StartResponse,
-    StartupProfile, Turn, TurnRequest, TurnResponse,
+    OpenCommitment, StartupProfile, Turn, TurnRequest, TurnResponse,
     Verdict,
 )
 
@@ -97,8 +97,26 @@ async def health():
 
 
 @app.post("/api/interview/start", response_model=StartResponse)
-async def start(req: StartRequest):
+async def start(req: StartRequest, who: Optional[Principal] = Depends(optional_user)):
     checklist = engine.fresh_checklist(req.depth)
+
+    # A returning founder should not be asked everything from a blank sheet. Load
+    # what we remember, seed it into the checklist as context (never as an answer
+    # — see memory.seed_checklist), and tell them plainly what we recall.
+    #
+    # Guarded: a founder signing in should never be blocked from starting an
+    # interview because the memory lookup failed.
+    recalled: dict = {}
+    if who is not None and req.startupId and db.configured():
+        try:
+            recalled = await memory.recall(who, req.startupId)
+            checklist = memory.seed_checklist(checklist, recalled)
+        except Exception as e:
+            log.warning("could not recall memory for %s: %s", req.startupId, e)
+            recalled = {}
+
+    remembered = memory.as_briefing(recalled) if recalled else ""
+    welcome = memory.welcome_back(recalled) if recalled else ""
     move = engine.decide_next(
         checklist, req.archetype, 0, engine.max_turns_for(req.depth), depth=req.depth
     )
@@ -115,12 +133,19 @@ async def start(req: StartRequest):
         req.profile, req.archetype, move.area, False, [],
         known=engine.known_for(checklist, move.area),
         established=engine.established(checklist),
+        remembered=remembered,
     )
     return StartResponse(
         reply=Message(id="m0", role="ai", text=ask.question, area=move.area,
                       hint=AREA_HINTS.get(move.area), options=ask.options,
                       terms=glossary.terms_for(move.area)),
         checklist=checklist,
+        remembered=welcome,
+        sessionCount=int(recalled.get("sessionCount", 0) or 0),
+        openCommitments=[
+            OpenCommitment(id=str(c["id"]), text=str(c.get("text", ""))[:400])
+            for c in (recalled.get("openCommitments") or [])[:5] if c.get("id")
+        ],
     )
 
 
@@ -196,6 +221,7 @@ async def turn(req: TurnRequest):
         deepen=is_deepen,
         known=engine.known_for(checklist, move.area),
         established=engine.established(checklist),
+        remembered=req.remembered,
     )
 
     return TurnResponse(
@@ -215,7 +241,7 @@ async def turn(req: TurnRequest):
 async def report(req: ReportRequest):
     if not req.transcript:
         raise HTTPException(422, "Cannot build a report from an empty transcript.")
-    return await analyst.build_report(req.profile, req.transcript)
+    return await analyst.build_report(req.profile, req.transcript, req.checklist)
 
 
 @app.post("/api/report/quick", response_model=QuickReport)

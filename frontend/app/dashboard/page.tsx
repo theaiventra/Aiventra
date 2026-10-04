@@ -1,11 +1,15 @@
 "use client";
 import { ArrowUpRight, BookOpen, FileText, Plus, Settings, Trash2 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { CountUp, Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { Button, Divider, Index, Label, Skeleton, TONE, cn, toneForScore } from "@/components/ui";
-import { api, deleteAnalysis, unfinished } from "@/lib/api";
+import {
+  api, deleteAnalysis, loadReport, memoryApi, saveSession, unfinished,
+} from "@/lib/api";
+import { authEnabled } from "@/lib/supabase";
 import type { HistoryEntry } from "@/lib/types";
 import type { Depth } from "@/lib/report-types";
 
@@ -18,15 +22,39 @@ const QUICK = [
 ];
 
 export default function Dashboard() {
+  const router = useRouter();
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [draft, setDraft] = useState<{ name: string; answered: number; depth: Depth } | null>(null);
+  const [savedIds, setSavedIds] = useState<Record<string, string>>({});
 
   const refresh = useCallback(() => {
     api.getHistory().then(setHistory);
     setDraft(unfinished());
+    // Map saved startup names to their ids, so a re-run continues the same
+    // startup instead of creating a new one.
+    if (authEnabled) {
+      memoryApi.startups()
+        .then(({ startups }) => setSavedIds(Object.fromEntries(
+          startups.map((s) => [s.name.toLowerCase(), s.id]))))
+        .catch(() => setSavedIds({}));
+    }
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
+
+  /** Re-run an existing analysis. Carrying the startup id is what turns the
+      next interview into session two rather than a second startup. */
+  function rerun(e: React.MouseEvent, h: HistoryEntry) {
+    e.preventDefault();
+    e.stopPropagation();
+    const report = loadReport(h.id);
+    saveSession({
+      startupId: savedIds[h.name.toLowerCase()],
+      profile: report?.profile,
+      transcript: [], checklist: [], report: undefined, quick: undefined,
+    });
+    router.push("/onboarding");
+  }
 
   function remove(e: React.MouseEvent, h: HistoryEntry) {
     // Inside a Link, so the click must not also navigate to the report.
@@ -158,6 +186,14 @@ export default function Dashboard() {
                     <span className={cn("num text-h1 font-medium", TONE[toneForScore(h.overall)].text)}>
                       {h.overall.toFixed(1)}
                     </span>
+                    <button
+                      onClick={(e) => rerun(e, h)}
+                      title="Run this again and see what has changed"
+                      aria-label={`Run the analysis for ${h.name} again`}
+                      className="rounded-full border border-ink-300 px-2.5 py-1 text-xs text-ink-600 opacity-0 transition-all hover:border-ink-900 hover:text-ink-950 focus:opacity-100 group-hover:opacity-100 dark:border-ink-700 dark:text-ink-400 dark:hover:border-ink-100 dark:hover:text-ink-100"
+                    >
+                      Run again
+                    </button>
                     <button
                       onClick={(e) => remove(e, h)}
                       aria-label={`Delete the analysis for ${h.name}`}

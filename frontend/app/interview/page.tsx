@@ -7,9 +7,11 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { VoiceBar } from "@/components/VoiceBar";
 import { HelpPanel, Terms } from "@/components/Term";
 import { Button, ErrorState, Logo, Progress, Skeleton, Textarea, cn } from "@/components/ui";
-import { ApiError, api, loadSession, saveSession } from "@/lib/api";
+import { ApiError, api, loadSession, memoryApi, saveSession } from "@/lib/api";
 import { useVoice } from "@/lib/useVoice";
-import type { AreaState, Message, StartupProfile, Turn, Verdict } from "@/lib/types";
+import type {
+  AreaState, Message, OpenCommitment, StartupProfile, Turn, Verdict,
+} from "@/lib/types";
 import type { Depth } from "@/lib/report-types";
 
 /* Labels describe the ANSWER, never the person. "Dodged" is deliberately gone —
@@ -53,6 +55,11 @@ export default function Interview() {
   /** True once every area has enough for a report. The interview keeps going
       after this, asking for specifics — but nobody is held captive. */
   const [canFinish, setCanFinish] = useState(false);
+  /** What the interview remembers about this founder, shown before question one.
+      A memory nobody can see is indistinguishable from no memory. */
+  const [remembered, setRemembered] = useState("");
+  const [briefing, setBriefing] = useState("");
+  const [openCommitments, setOpenCommitments] = useState<OpenCommitment[]>([]);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const started = useRef(false);
@@ -67,11 +74,19 @@ export default function Interview() {
     setProfile(s.profile);
     const d: Depth = s.depth ?? "full";
     setDepth(d);
-    api.startInterview(s.profile, d)
-      .then(({ reply, checklist }) => {
-        setMessages([reply]);
-        setChecklist(checklist);
-        setTranscript([{ area: reply.area, question: reply.text }]);
+    api.startInterview(s.profile, d, "seed_vc", s.startupId)
+      .then((res) => {
+        setMessages([res.reply]);
+        setChecklist(res.checklist);
+        setTranscript([{ area: res.reply.area, question: res.reply.text }]);
+        setRemembered(res.remembered ?? "");
+        setOpenCommitments(res.openCommitments ?? []);
+        // The machine-readable briefing rides along with every turn, because the
+        // server keeps no session state.
+        setBriefing((res.checklist ?? [])
+          .filter((c) => c.known)
+          .map((c) => `- ${c.label}: ${c.known}`)
+          .join("\n"));
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : String(e)));
   }, [router]);
@@ -97,6 +112,18 @@ export default function Interview() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voice.phase]);
 
+  /** "Last time you said you would speak to ten students. Did you?" — the
+      question no chatbot can ask. Optimistic: the answer matters more than the
+      write succeeding. */
+  async function resolve(id: string, status: "done" | "abandoned") {
+    setOpenCommitments((cs) => cs.filter((c) => c.id !== id));
+    try {
+      await memoryApi.setCommitment(id, status);
+    } catch (e) {
+      console.warn("could not record that", e);
+    }
+  }
+
   async function send(override?: string) {
     const text = (override ?? draft).trim();
     if (!text || thinking || done || !profile) return;
@@ -106,6 +133,7 @@ export default function Interview() {
     try {
       const res = await api.submitAnswer({
         profile, depth, checklist, transcript, answer: text, helpCount,
+        remembered: briefing,
       });
 
       // They asked us to explain. Show the reply, leave the question standing:
@@ -187,6 +215,44 @@ export default function Interview() {
       {/* conversation */}
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[760px] space-y-7 px-6 py-10">
+          {/* What we remember, before the first question. This is the whole
+              difference between a product and a chatbot, so it is said plainly. */}
+          {remembered && (
+            <div className="rounded-lg border border-ink-200 bg-white px-5 py-4 dark:border-ink-800 dark:bg-ink-950">
+              <span className="mb-2 block text-micro font-semibold uppercase text-ink-400">
+                What I remember
+              </span>
+              <p className="text-sm leading-relaxed text-ink-700 dark:text-ink-300">{remembered}</p>
+
+              {!!openCommitments.length && (
+                <div className="mt-4 border-t border-ink-200 pt-4 dark:border-ink-800">
+                  <span className="mb-2 block text-micro font-semibold uppercase text-ink-400">
+                    Last time you said you would
+                  </span>
+                  <ul className="space-y-2.5">
+                    {openCommitments.map((c) => (
+                      <li key={c.id} className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm text-ink-700 dark:text-ink-300">{c.text}</span>
+                        <span className="flex gap-2">
+                          <button
+                            onClick={() => void resolve(c.id, "done")}
+                            className="rounded-full border border-ink-300 px-2.5 py-1 text-xs text-ink-700 transition-colors hover:border-emerald-600 hover:text-emerald-700 dark:border-ink-700 dark:text-ink-300">
+                            I did it
+                          </button>
+                          <button
+                            onClick={() => void resolve(c.id, "abandoned")}
+                            className="rounded-full border border-ink-300 px-2.5 py-1 text-xs text-ink-500 transition-colors hover:border-ink-500 dark:border-ink-700">
+                            Not yet
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
           {messages.length === 0 && !error && (
             <div className="space-y-3"><Skeleton className="h-5 w-2/3" /><Skeleton className="h-5 w-1/3" /></div>
           )}

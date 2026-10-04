@@ -66,6 +66,112 @@ export interface Competitor {
   verified?: boolean;
 }
 
+export interface Priority {
+  rank: number;
+  action: string;
+  why: string;
+  timeEstimate: string;
+  /** A checkable condition, so they know when it is actually done. */
+  doneWhen: string;
+}
+
+export interface ValidationQuestion {
+  question: string;
+  whyAsk: string;
+  whatWouldChangeYourMind: string;
+}
+
+export interface BiggestRisk {
+  risk: string;
+  whyFatal: string;
+  killCondition: string;
+  cheapestTest: string;
+}
+
+export interface PivotOption {
+  rank: number;
+  pivot: string;
+  /** Never a verdict — the condition that would make this right. */
+  trigger: string;
+  keeps: string;
+  changes: string;
+  difficulty: "low" | "medium" | "high";
+}
+
+export interface RaiseMilestone {
+  order: number;
+  milestone: string;
+  whyInvestorsCare: string;
+  doneWhen: string;
+}
+
+export interface ApplicationTarget {
+  kind: "incubator" | "accelerator" | "competition" | "grant" | "programme";
+  whatKind: string;
+  whatTheyLookFor: string;
+  whenReady: string;
+}
+
+export interface DecisionPlan {
+  oneThing: string;
+  thisWeek: Priority[];
+  customerQuestions: ValidationQuestion[];
+  biggestRisk: BiggestRisk;
+  pivots: PivotOption[];
+  pivotNote: string;
+  milestones: RaiseMilestone[];
+  readyToRaise: "not_yet" | "nearly" | "yes";
+  raiseNote: string;
+  applyTo: ApplicationTarget[];
+}
+
+export interface MarketSignal {
+  kind: "funding" | "acquisition" | "launch" | "shutdown" | "regulation" | "other";
+  headline: string;
+  who: string;
+  /** Only ever what the source states. */
+  amount: string;
+  date: string;
+  soWhat: string;
+  sources?: Source[];
+}
+
+export interface LiveIntelligence {
+  researched: boolean;
+  /** "Current" decays — this says when it was true. */
+  searchedAt: string;
+  heat: "quiet" | "active" | "crowded" | "consolidating" | "unknown";
+  summary: string;
+  signals: MarketSignal[];
+  whatThisMeans: string;
+  nothingFoundOn: string[];
+  sources: Source[];
+}
+
+export interface MarketFinding {
+  label: string;
+  claim: string;
+  /** Shown only when a fetched page backs it. */
+  figure: string;
+  period: string;
+  sources?: Source[];
+  verified?: boolean;
+}
+
+export interface MarketIntelligence {
+  researched: boolean;
+  summary: string;
+  /** What the founder themselves estimated, in their own words. */
+  founderEstimate: string;
+  verdict: "aligned" | "founder_too_small" | "founder_too_large"
+    | "not_comparable" | "no_estimate";
+  gap: string;
+  whatToCount: string;
+  findings: MarketFinding[];
+  notFound: string[];
+  sources: Source[];
+}
+
 export interface MarketGap {
   gap: string;
   evidence: string;
@@ -178,6 +284,9 @@ export interface FullReport {
   market: MarketCard[];
   competitors: Competitor[];
   competitive?: CompetitiveIntelligence;
+  marketResearch?: MarketIntelligence;
+  live?: LiveIntelligence;
+  plan?: DecisionPlan;
   businessModel: BusinessModel;
   gtm: GoToMarket;
   risks: Risk[];

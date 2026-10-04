@@ -61,7 +61,10 @@ export default function Analyzing() {
       if (!authEnabled) return;
       try {
         if (!(await currentSession())) return;
-        await memoryApi.saveRun({
+        // Keep the id this run was saved under. Without it nothing can ever
+        // BECOME a returning founder — the next interview would create a second
+        // startup instead of adding a session to this one.
+        const saved = await memoryApi.saveRun({
           profile: s.profile!,
           checklist: s.checklist ?? [],
           depth: kind,
@@ -70,6 +73,7 @@ export default function Analyzing() {
           questionsAsked: (s.transcript ?? []).length,
           finishedEarly: Boolean(s.finishedEarly),
         });
+        if (saved?.startupId) saveSession({ startupId: saved.startupId });
       } catch (e) {
         console.warn("could not save this run to your account", e);
       }

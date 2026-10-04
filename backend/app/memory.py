@@ -297,3 +297,62 @@ def as_briefing(memory: dict) -> str:
         out.append(f"THEY HAVE PIVOTED {len(pivots)} time(s). Most recent reason: "
                    f"{pivots[0].get('pivot_reason') or 'not given'}")
     return "\n".join(out)
+
+
+# ---------------------------------------------------------------- coming back
+
+def seed_checklist(checklist: list[AreaState], recalled: dict) -> list[AreaState]:
+    """Pre-fill what we know, WITHOUT marking anything answered.
+
+    The distinction matters. Setting `known` makes the next question build on what
+    they told us last time — "you said final-year students; is that still who you
+    are building for?" Setting a verdict would skip the area entirely, and a
+    startup three months on is exactly the case where the old answer may be wrong.
+    So we remember, and then we check.
+    """
+    facts = {f["area"]: (f.get("fact") or "") for f in recalled.get("lastKnownFacts", [])}
+    out: list[AreaState] = []
+    for c in checklist:
+        fact = facts.get(c.area.value, "")
+        out.append(c.model_copy(update={"known": f"last time: {fact}"[:200]})
+                   if fact else c.model_copy())
+    return out
+
+
+def welcome_back(recalled: dict) -> str:
+    """One short paragraph, shown before the first question.
+
+    Written for the founder, not for the model — as_briefing() is the machine
+    version. This is what makes the memory visible, and a memory nobody can see
+    is indistinguishable from no memory at all.
+    """
+    sessions = recalled.get("sessionCount", 0)
+    if not sessions:
+        return ""
+
+    bits: list[str] = []
+    bits.append(f"We have spoken {sessions} time{'s' if sessions != 1 else ''} before.")
+
+    pivots = recalled.get("pivots") or []
+    if pivots:
+        why = (pivots[0].get("pivot_reason") or "").strip()
+        bits.append(
+            f"You have changed direction {len(pivots)} time{'s' if len(pivots) != 1 else ''}"
+            + (f", last because {why.rstrip('.')}." if why else ".")
+        )
+
+    unknown = [f["area"].replace("_", " ") for f in recalled.get("lastKnownFacts", [])
+               if f.get("is_unknown")]
+    if unknown:
+        bits.append("Last time you had not looked into " + ", ".join(unknown[:3]) + ".")
+
+    reports = recalled.get("reports") or []
+    if len(reports) >= 2:
+        latest, previous = reports[0].get("overall"), reports[1].get("overall")
+        if latest is not None and previous is not None:
+            direction = "up from" if latest > previous else (
+                "down from" if latest < previous else "the same as")
+            bits.append(f"Your last score was {latest}, {direction} {previous}.")
+
+    bits.append("I will ask what has changed rather than starting over.")
+    return " ".join(bits)

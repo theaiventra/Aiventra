@@ -61,6 +61,18 @@ if ($LASTEXITCODE -ne 0) { Fail 'backend tests failed. Nothing has been staged.'
 if (-not $SkipBuild) {
   Step 'Frontend build'
   Set-Location (Join-Path $dst 'frontend')
+
+  # node_modules is excluded from the copy on purpose - it is huge and platform
+  # specific. So a release that adds a dependency brings the new package.json
+  # across and leaves the old node_modules behind, and the build fails on a
+  # package that genuinely is not there. Install when package.json is newer.
+  $pkg = Get-Item 'package.json'
+  $mods = Get-Item 'node_modules' -ErrorAction SilentlyContinue
+  if (-not $mods -or $pkg.LastWriteTime -gt $mods.LastWriteTime) {
+    Write-Host '  package.json changed - running npm install' -ForegroundColor Yellow
+    npm install
+    if ($LASTEXITCODE -ne 0) { Fail 'npm install failed.' }
+  }
   npm run build
   if ($LASTEXITCODE -ne 0) { Fail 'frontend build failed. Nothing has been staged.' }
 }

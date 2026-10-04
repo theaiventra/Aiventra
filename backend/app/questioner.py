@@ -246,6 +246,7 @@ async def ask(
     deepen: bool = False,
     known: str = "",
     established: str = "",
+    remembered: str = "",
 ) -> str:
     # A gap fill needs a fresh angle, so never reuse the earlier follow-up wording.
     # The evaluator's suggestion is used only if it is a real question — otherwise
@@ -281,6 +282,18 @@ async def ask(
             f"Their answer was responsive but light on detail. What would help: {missing or 'something more specific'}. "
             "Ask about the same point again, more specifically, and make clear what kind of detail is useful. "
             "Stay courteous — they may simply not have the information."
+        )
+    elif remembered and known.startswith("last time:"):
+        # They have been through this before and we know their old answer. Asking
+        # the same question again wastes the memory; asking "has it changed" uses
+        # it, and a startup three months on is exactly where the old answer may
+        # no longer hold.
+        mode = (
+            f"This founder has done this before. Topic: {AREA_INTENT[area]}\n"
+            f"What they said previously: {known}\n"
+            "Ask whether that is still true, in one question. Reference what they said so it "
+            "is obvious you remember. Make it easy to answer 'still the same' or to describe "
+            "what changed. Do not ask them to repeat it from scratch."
         )
     elif deepen:
         # They answered, but briefly. Go one level down rather than re-asking.
@@ -341,6 +354,7 @@ INDUSTRY: {profile.industry or 'unspecified'}
 
 WHAT YOU ALREADY KNOW FROM THIS CONVERSATION:
 {established or '(nothing yet — this is the first question)'}
+{(chr(10) + "FROM EARLIER SESSIONS WITH THIS FOUNDER:" + chr(10) + remembered) if remembered else ""}
 
 RECENT EXCHANGE:
 {_recent(transcript)}

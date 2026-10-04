@@ -3,8 +3,11 @@ import { Check, CheckCircle2, Copy, Download, Globe, Info, Link as LinkIcon, Sha
 import { useMemo, useState } from "react";
 import type {
   BusinessModel, CategoryScore, ChecklistItem, Competitor, CompetitiveIntelligence,
+  DecisionPlan,
   FullReport, GoToMarket,
-  InvestorPerspective, InvestorQuestion, MarketCard, ProblemValidation, Risk,
+  InvestorPerspective, InvestorQuestion, LiveIntelligence, MarketCard,
+  MarketIntelligence,
+  ProblemValidation, Risk,
   RoadmapItem, Source, Swot,
 } from "@/lib/report-types";
 import { Button, ConfidenceMeter, Index, Label, Progress, TONE, cn, toneForScore } from "@/components/ui";
@@ -165,6 +168,387 @@ export function Market({ cards }: { cards: MarketCard[] }) {
           <p className="mt-1.5 text-sm leading-relaxed text-ink-600 dark:text-ink-400">{c.body}</p>
         </div>
       ))}
+    </div>
+  );
+}
+
+/* ---------- decisions ---------- */
+const RAISE = {
+  not_yet: { label: "Not yet", cls: "text-rose-700 dark:text-rose-400" },
+  nearly: { label: "Nearly", cls: "text-amber-700 dark:text-amber-400" },
+  yes: { label: "Yes", cls: "text-emerald-700 dark:text-emerald-400" },
+} as const;
+
+const APPLY_KIND = {
+  incubator: "Incubator", accelerator: "Accelerator", competition: "Competition",
+  grant: "Grant", programme: "Programme",
+} as const;
+
+export function Decisions({ data }: { data: DecisionPlan }) {
+  if (!data.thisWeek.length && !data.oneThing) {
+    return (
+      <p className="measure text-sm leading-relaxed text-ink-600 dark:text-ink-300">
+        The analysis did not produce a plan. Run the interview again and answer the areas you
+        skipped — the decisions here are built from what you were able to tell us.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-12">
+      {data.oneThing && (
+        <div className="rounded-lg border border-ink-900 bg-white p-6 dark:border-ink-100 dark:bg-ink-950">
+          <Label>If you do one thing</Label>
+          <p className="measure mt-3 text-h2 leading-snug text-ink-950 dark:text-ink-50">
+            {data.oneThing}
+          </p>
+        </div>
+      )}
+
+      {!!data.thisWeek.length && (
+        <div>
+          <Label>This week</Label>
+          <div className="mt-4 divide-y divide-ink-200 dark:divide-ink-800">
+            {data.thisWeek.map((p) => (
+              <div key={p.rank} className="py-5 first:pt-0 last:pb-0">
+                <div className="flex items-baseline gap-3">
+                  <Index n={p.rank} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-ink-900 dark:text-ink-100">{p.action}</p>
+                    <p className="mt-1 text-sm text-ink-600 dark:text-ink-400">{p.why}</p>
+                    <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-ink-400">
+                      {p.timeEstimate && <span>Takes about {p.timeEstimate}</span>}
+                      {p.doneWhen && <span>Done when: {p.doneWhen}</span>}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {data.biggestRisk.risk && (
+        <div className="border-l-2 border-rose-600 pl-4">
+          <Label>The one thing most likely to kill this</Label>
+          <p className="mt-2 text-h3 font-medium text-ink-950 dark:text-ink-50">{data.biggestRisk.risk}</p>
+          <p className="measure mt-2 text-sm leading-relaxed text-ink-600 dark:text-ink-300">
+            {data.biggestRisk.whyFatal}
+          </p>
+          {data.biggestRisk.killCondition && (
+            <p className="mt-3 text-sm text-ink-800 dark:text-ink-200">
+              <span className="text-ink-400">You will know it is fatal if: </span>
+              {data.biggestRisk.killCondition}
+            </p>
+          )}
+          {data.biggestRisk.cheapestTest && (
+            <p className="mt-1.5 text-sm text-ink-800 dark:text-ink-200">
+              <span className="text-ink-400">Cheapest way to find out: </span>
+              {data.biggestRisk.cheapestTest}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* The script, not advice about asking. This is the part a chatbot does not
+          hand you: words you can paste into a message today. */}
+      {!!data.customerQuestions.length && (
+        <div>
+          <Label>Ask customers these, word for word</Label>
+          <p className="mt-2 text-xs text-ink-400">
+            Each asks what someone already does. None asks whether they would use it &mdash;
+            that question gets a yes from everyone and teaches you nothing.
+          </p>
+          <ol className="mt-4 space-y-5">
+            {data.customerQuestions.map((q, i) => (
+              <li key={q.question + i}>
+                <p className="text-sm font-medium text-ink-900 dark:text-ink-100">
+                  &ldquo;{q.question}&rdquo;
+                </p>
+                {q.whyAsk && <p className="mt-1 text-xs text-ink-500">Tests: {q.whyAsk}</p>}
+                {q.whatWouldChangeYourMind && (
+                  <p className="mt-0.5 text-xs text-ink-500">
+                    You are wrong if they say: {q.whatWouldChangeYourMind}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {(data.pivots.length > 0 || data.pivotNote) && (
+        <div>
+          <Label>If it does not work, the next versions</Label>
+          {data.pivotNote && (
+            <p className="measure mt-2 text-sm leading-relaxed text-ink-600 dark:text-ink-300">
+              {data.pivotNote}
+            </p>
+          )}
+          <div className="mt-4 divide-y divide-ink-200 dark:divide-ink-800">
+            {data.pivots.map((p) => (
+              <div key={p.rank} className="py-5 first:pt-0 last:pb-0">
+                <p className="text-sm font-medium text-ink-900 dark:text-ink-100">{p.pivot}</p>
+                <p className="mt-1.5 text-sm text-ink-800 dark:text-ink-200">
+                  <span className="text-ink-400">Only if: </span>{p.trigger}
+                </p>
+                <div className="mt-2 grid gap-x-8 gap-y-1 text-xs text-ink-500 sm:grid-cols-2">
+                  {p.keeps && <span>Keeps: {p.keeps}</span>}
+                  {p.changes && <span>Changes: {p.changes}</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <Label>Ready to raise?</Label>
+          <p className={cn("text-h2 font-medium", RAISE[data.readyToRaise].cls)}>
+            {RAISE[data.readyToRaise].label}
+          </p>
+        </div>
+        {data.raiseNote && (
+          <p className="measure mt-2 text-sm leading-relaxed text-ink-600 dark:text-ink-300">
+            {data.raiseNote}
+          </p>
+        )}
+        {!!data.milestones.length && (
+          <div className="mt-5 divide-y divide-ink-200 dark:divide-ink-800">
+            {data.milestones.map((m) => (
+              <div key={m.order} className="flex items-baseline gap-3 py-4 first:pt-0 last:pb-0">
+                <Index n={m.order} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-ink-900 dark:text-ink-100">{m.milestone}</p>
+                  <p className="mt-1 text-xs text-ink-500">{m.whyInvestorsCare}</p>
+                  {m.doneWhen && (
+                    <p className="mt-0.5 text-xs text-ink-400">Done when: {m.doneWhen}</p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {!!data.applyTo.length && (
+        <div>
+          <Label>Where to apply</Label>
+          <p className="mt-2 text-xs text-ink-400">
+            Types of place and what they publish about their own criteria. We do not name
+            individual investors or characterise anyone.
+          </p>
+          <div className="mt-4 divide-y divide-ink-200 dark:divide-ink-800">
+            {data.applyTo.map((a, i) => (
+              <div key={a.whatKind + i} className="py-4 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-baseline gap-x-3">
+                  <span className="rounded-full bg-ink-100 px-2 py-0.5 text-xs font-medium text-ink-600 dark:bg-ink-900 dark:text-ink-400">
+                    {APPLY_KIND[a.kind]}
+                  </span>
+                  <p className="text-sm font-medium text-ink-900 dark:text-ink-100">{a.whatKind}</p>
+                </div>
+                <p className="mt-1.5 text-sm text-ink-600 dark:text-ink-400">{a.whatTheyLookFor}</p>
+                {a.whenReady && (
+                  <p className="mt-1 text-xs text-ink-400">Apply once: {a.whenReady}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- live sector intelligence ---------- */
+const HEAT = {
+  quiet: { label: "Quiet", body: "Little has happened here recently." },
+  active: { label: "Active", body: "There is steady movement in this space." },
+  crowded: { label: "Crowded", body: "Several funded players are already here." },
+  consolidating: { label: "Consolidating", body: "Acquisitions are concentrating this space." },
+  unknown: { label: "Unclear", body: "Not enough was found to judge." },
+} as const;
+
+const KIND = {
+  funding: "Raised", acquisition: "Acquired", launch: "Launched",
+  shutdown: "Shut down", regulation: "Rule change", other: "News",
+} as const;
+
+export function Live({ data }: { data: LiveIntelligence }) {
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+        <div>
+          <Label>This space right now</Label>
+          <p className="mt-2 text-h1 font-medium text-ink-950 dark:text-ink-50">
+            {HEAT[data.heat].label}
+          </p>
+          <p className="mt-1 text-sm text-ink-600 dark:text-ink-400">{HEAT[data.heat].body}</p>
+        </div>
+        {data.searchedAt && (
+          <p className="text-xs text-ink-400">Searched {data.searchedAt}</p>
+        )}
+      </div>
+
+      <p className="measure text-sm leading-relaxed text-ink-600 dark:text-ink-300">{data.summary}</p>
+
+      {!data.researched && (
+        <div className="flex items-start gap-2.5 rounded-md border border-amber-600/30 bg-amber-600/[0.05] px-3.5 py-2.5 text-xs leading-relaxed text-ink-600 dark:text-ink-300">
+          <Info size={13} className="mt-0.5 shrink-0 text-amber-600" />
+          <span>
+            Nothing here was looked up. What a model remembers about a sector goes out of
+            date quietly, so we would rather report nothing than something stale.
+          </span>
+        </div>
+      )}
+
+      {!!data.signals.length && (
+        <div className="divide-y divide-ink-200 dark:divide-ink-800">
+          {data.signals.map((sg, i) => (
+            <div key={sg.headline + i} className="py-5 first:pt-0 last:pb-0">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span className={cn(
+                  "rounded-full px-2 py-0.5 text-xs font-medium",
+                  sg.kind === "shutdown"
+                    ? "bg-rose-600/10 text-rose-700 dark:text-rose-400"
+                    : sg.kind === "funding"
+                      ? "bg-emerald-600/10 text-emerald-700 dark:text-emerald-400"
+                      : "bg-ink-100 text-ink-600 dark:bg-ink-900 dark:text-ink-400"
+                )}>
+                  {KIND[sg.kind]}
+                </span>
+                {sg.who && <span className="text-sm font-medium text-ink-900 dark:text-ink-100">{sg.who}</span>}
+                {sg.amount && <span className="num text-sm tabular-nums text-ink-800 dark:text-ink-200">{sg.amount}</span>}
+                <span className="text-xs text-ink-400">{sg.date || "date not given"}</span>
+              </div>
+              <p className="mt-2 text-sm leading-relaxed text-ink-700 dark:text-ink-300">{sg.headline}</p>
+              {sg.soWhat && (
+                <p className="mt-1.5 text-sm leading-relaxed text-ink-600 dark:text-ink-400">
+                  <span className="text-ink-400">What it means for you: </span>{sg.soWhat}
+                </p>
+              )}
+              <Sources items={sg.sources} />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {data.whatThisMeans && (
+        <div className="border-l-2 border-ink-900 pl-4 dark:border-ink-100">
+          <Label>Reading the pattern</Label>
+          <p className="measure mt-2 text-sm leading-relaxed text-ink-800 dark:text-ink-200">
+            {data.whatThisMeans}
+          </p>
+        </div>
+      )}
+
+      {!!data.nothingFoundOn.length && (
+        <p className="text-xs leading-relaxed text-ink-400 dark:text-ink-600">
+          Nothing recent was found on: {data.nothingFoundOn.join(", ")}.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ---------- market research ---------- */
+const VERDICT_LABEL = {
+  aligned: "Your estimate matches what is published",
+  founder_too_small: "Your estimate is narrower than the published figures",
+  founder_too_large: "Your estimate is larger than the published figures",
+  not_comparable: "Your estimate and the published figures measure different things",
+  no_estimate: "You have not estimated this yet",
+} as const;
+
+export function MarketResearch({ data }: { data: MarketIntelligence }) {
+  if (!data.findings.length && !data.founderEstimate) {
+    return (
+      <p className="measure text-sm leading-relaxed text-ink-600 dark:text-ink-300">
+        {data.summary}
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-9">
+      <p className="measure text-sm leading-relaxed text-ink-600 dark:text-ink-300">{data.summary}</p>
+
+      {/* Being honest about where the numbers came from matters most here: a
+          market size is the first figure a selection panel attacks. */}
+      <div className={cn(
+        "flex items-start gap-2.5 rounded-md border px-3.5 py-2.5 text-xs leading-relaxed",
+        data.researched
+          ? "border-emerald-600/25 bg-emerald-600/[0.04] text-ink-600 dark:text-ink-300"
+          : "border-amber-600/30 bg-amber-600/[0.05] text-ink-600 dark:text-ink-300"
+      )}>
+        {data.researched ? <Globe size={13} className="mt-0.5 shrink-0 text-emerald-600" />
+                         : <Info size={13} className="mt-0.5 shrink-0 text-amber-600" />}
+        <span>
+          {data.researched
+            ? <>Every figure below links to the page it came from. Anything we could not source
+               is shown without a number rather than estimated.</>
+            : <>Web research is off, so no published figures were looked up. Your own count is
+               the only number here, which is not a weakness &mdash; it is just worth saying out loud.</>}
+        </span>
+      </div>
+
+      {/* The two numbers, side by side. This is the part a chatbot cannot do. */}
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div className="rounded-lg border border-ink-300 p-5 dark:border-ink-700">
+          <Label>What you told us</Label>
+          <p className="mt-3 text-sm leading-relaxed text-ink-800 dark:text-ink-200">
+            {data.founderEstimate || "You had not worked this out yet."}
+          </p>
+        </div>
+        <div className="rounded-lg border border-ink-300 p-5 dark:border-ink-700">
+          <Label>How that compares</Label>
+          <p className="mt-3 text-sm font-medium text-ink-900 dark:text-ink-100">
+            {VERDICT_LABEL[data.verdict]}
+          </p>
+          {data.gap && (
+            <p className="mt-2 text-sm leading-relaxed text-ink-600 dark:text-ink-400">{data.gap}</p>
+          )}
+        </div>
+      </div>
+
+      {!!data.findings.length && (
+        <div>
+          <Label>What the research found</Label>
+          <div className="mt-4 divide-y divide-ink-200 dark:divide-ink-800">
+            {data.findings.map((f, i) => (
+              <div key={f.label + i} className="py-4 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                  <p className="text-sm font-medium text-ink-900 dark:text-ink-100">{f.label}</p>
+                  {f.figure ? (
+                    <p className="num text-h2 font-medium tabular-nums text-ink-950 dark:text-ink-50">
+                      {f.figure}
+                      {f.period && <span className="ml-2 text-xs font-normal text-ink-400">{f.period}</span>}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-ink-400">No figure we could source</p>
+                  )}
+                </div>
+                <p className="mt-1.5 text-sm leading-relaxed text-ink-600 dark:text-ink-400">{f.claim}</p>
+                <Sources items={f.sources} />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {data.whatToCount && (
+        <div className="border-l-2 border-ink-900 pl-4 dark:border-ink-100">
+          <Label>The cheapest way to firm this up</Label>
+          <p className="mt-2 text-sm leading-relaxed text-ink-800 dark:text-ink-200">
+            {data.whatToCount}
+          </p>
+        </div>
+      )}
+
+      {!!data.notFound.length && (
+        <p className="text-xs leading-relaxed text-ink-400 dark:text-ink-600">
+          Nothing published was found on: {data.notFound.join(", ")}.
+        </p>
+      )}
     </div>
   );
 }

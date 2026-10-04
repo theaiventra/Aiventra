@@ -8,15 +8,18 @@ can reach the founder.
 import asyncio
 import logging
 import secrets
+from typing import Optional
 from datetime import datetime, timezone
 
 from .models import (
     Alternative, BusinessModelBlock, CategoryScore, Channel, ChecklistItem,
-    Competitor, CompetitiveIntelligence, ExecutiveSummary, GoToMarket, InvestorPerspective,
+    AreaState, Competitor, CompetitiveIntelligence, ExecutiveSummary, GoToMarket,
+    InvestorPerspective,
+    LiveIntelligence, MarketIntelligence,
     InvestorQuestion, MarketCard, Milestone, ProblemValidation, Report, Risk,
     RoadmapItem, StartupProfile, Swot, ToneBlock, Turn,
 )
-from . import competitors, rubric
+from . import competitors, market, plan, rubric, signals
 from .model_client import complete_json
 from .verify import strip_unsupported_claims, transcript_text
 
@@ -123,22 +126,34 @@ async def _problem_market(ctx: str) -> dict:
                     ctx, 3000)
 
 
-async def _comp_model_gtm(ctx: str) -> dict:
-    return await _j("""Return JSON with three things.
+async def _competition(ctx: str) -> dict:
+    """The recalled competitor list. Superseded by competitors.py when a search
+    key is configured; this is the fallback, and it still has to name the free
+    substitute, because that is the comparison a founder actually faces."""
+    return await _j("""Return JSON with one thing.
 
-1. "competitors": 4-5 items. MUST include ChatGPT or the closest free substitute as one of them.
+"competitors": 4-5 items. MUST include ChatGPT or the closest free substitute as one of them.
    {"name":"...","type":"direct|indirect|substitute","position":"<5-8 words>",
     "strengths":"<1-2 sentences>","weaknesses":"<1-2 sentences>",
     "differentiation":"<what this startup does differently>","opportunity":"<1 sentence>",
-    "threat":"critical|high|medium|low"}
+    "threat":"critical|high|medium|low"}""", ctx, 1800)
 
-2. "businessModel": {"revenue":"...","pricing":"...","margins":"...","scalability":"...",
+
+async def _model_gtm(ctx: str) -> dict:
+    """Business model and go-to-market, with room to say something.
+
+    These used to share 3,500 tokens with the competitor list between them, which
+    is a large part of why both sections came out shallow."""
+    return await _j("""Return JSON with two things.
+
+1. "businessModel": {"revenue":"...","pricing":"...","margins":"...","scalability":"...",
    "recurring":"...","risks":["<4 items>"],"recommendations":["<4 items>"]}
-   Each string 2-3 sentences.
+   Each string 2-3 sentences. Be concrete about who pays and what it costs to serve them.
 
-3. "gtm": {"channels":[{"name":"...","body":"<2 sentences>","tone":"good|caution|risk"} x4-5],
+2. "gtm": {"channels":[{"name":"...","body":"<2 sentences>","tone":"good|caution|risk"} x4-5],
    "acquisition":"...","sales":"...","marketing":"...","earlyAdopters":"...",
-   "recommendations":["<4 items>"]}""", ctx, 3500)
+   "recommendations":["<4 items>"]}
+   Name the ONE channel to start with and why, not a list of possibilities.""", ctx, 3000)
 
 
 async def _risks_swot(ctx: str) -> dict:
@@ -241,6 +256,25 @@ TONES = ("good", "caution", "risk")
 SEVS = ("critical", "high", "medium", "low")
 
 
+async def _live(profile: StartupProfile, transcript: list[Turn]):
+    """Never let a research failure lose the whole report."""
+    try:
+        return await signals.build(profile, transcript)
+    except Exception as e:
+        log.warning("live intelligence failed: %s", e)
+        return LiveIntelligence()
+
+
+async def _market_research(profile: StartupProfile, transcript: list[Turn],
+                           checklist: list[AreaState]):
+    """Never let a research failure lose the whole report."""
+    try:
+        return await market.build(profile, transcript, checklist)
+    except Exception as e:
+        log.warning("market research failed: %s", e)
+        return MarketIntelligence()
+
+
 async def _competitive(profile: StartupProfile, transcript: list[Turn]):
     """Never let a research failure lose the whole report."""
     try:
@@ -250,12 +284,19 @@ async def _competitive(profile: StartupProfile, transcript: list[Turn]):
         return CompetitiveIntelligence()
 
 
-async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Report:
+async def build_report(profile: StartupProfile, transcript: list[Turn],
+                       checklist: Optional[list[AreaState]] = None) -> Report:
     ctx = _ctx(profile, transcript)
-    scores_d, pm_d, cmg_d, rs_d, inv_d, competitive = await asyncio.gather(
-        _scores(ctx), _problem_market(ctx), _comp_model_gtm(ctx), _risks_swot(ctx),
-        _investor(ctx), _competitive(profile, transcript),
-    )
+    scores_d, pm_d, comp_d, mg_d, rs_d, inv_d, competitive, market_research, live = \
+        await asyncio.gather(
+            _scores(ctx), _problem_market(ctx), _competition(ctx), _model_gtm(ctx),
+            _risks_swot(ctx), _investor(ctx),
+            _competitive(profile, transcript),
+            _market_research(profile, transcript, checklist or []),
+            _live(profile, transcript),
+        )
+    # Kept so the existing field reads below do not all have to change.
+    cmg_d = {**comp_d, **mg_d}
 
     said = transcript_text(transcript)
     # Two different rules, because there are two different kinds of number.
@@ -408,14 +449,29 @@ async def build_report(profile: StartupProfile, transcript: list[Turn]) -> Repor
         if isinstance(x, dict) and x.get("label")
     ]
 
-    return Report(
+    report = Report(
         id=secrets.token_urlsafe(9), profile=profile, founder=profile.team or "",
         createdAt=datetime.now(timezone.utc).strftime("%d %B %Y"),
         overall=overall, headline=c(scores_d.get("headline")) or _headline_from(profile),
         scores=scores, executive=executive, problem=problem, market=market,
-        competitors=comp_list, competitive=competitive, businessModel=business, gtm=gtm, risks=risks,
+        competitors=comp_list, competitive=competitive,
+        marketResearch=market_research, live=live, businessModel=business, gtm=gtm, risks=risks,
         swot=swot, investor=investor, questions=questions, roadmap=roadmap, checklist=checklist,
     )
+
+    # The decisions agent runs LAST, because it is the only one that reads the
+    # others' output: the bands, the unknowns, the risks, the competitive gaps,
+    # the market comparison and the sector signals. Everything above observes;
+    # this turns the observations into what to do on Monday.
+    #
+    # Guarded, like the rest. A founder who sat through thirty questions must get
+    # their report even if this call fails.
+    try:
+        report.plan = await plan.build(profile, report)
+    except Exception as e:
+        log.warning("decision plan failed: %s", e)
+
+    return report
 
 
 # ---------------- quick overview ----------------

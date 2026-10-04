@@ -5,7 +5,7 @@
  * as a readable error instead of an opaque parse crash in the browser.
  */
 import type {
-  AreaState, Message, HistoryEntry, StartupProfile, Turn,
+  AreaState, Message, HistoryEntry, OpenCommitment, StartupProfile, Turn,
 } from "./types";
 import type { Depth, FullReport as Report, QuickReport } from "./report-types";
 import { ANALYSIS_STAGES } from "./mock-data";
@@ -80,7 +80,15 @@ export interface PitchDebrief {
   nextTime: string[];
 }
 
-export interface StartResult { reply: Message; checklist: AreaState[] }
+export interface StartResult {
+  reply: Message;
+  checklist: AreaState[];
+  /** Plain-English note of what the interview remembers. Empty first time. */
+  remembered?: string;
+  sessionCount?: number;
+  /** What they said they would do last time. */
+  openCommitments?: OpenCommitment[];
+}
 export interface TurnResult {
   reply: Message;
   checklist: AreaState[];
@@ -92,8 +100,12 @@ export interface TurnResult {
 }
 
 export const api = {
-  startInterview(profile: StartupProfile, depth: Depth = "full", archetype = "seed_vc") {
-    return request<StartResult>("/api/interview/start", { profile, archetype, depth });
+  /** startupId makes this a returning founder: the interview opens from what it
+      already knows rather than from a blank sheet. */
+  startInterview(profile: StartupProfile, depth: Depth = "full", archetype = "seed_vc",
+                 startupId?: string) {
+    return request<StartResult>("/api/interview/start",
+                                { profile, archetype, depth, startupId });
   },
 
   submitAnswer(args: {
@@ -106,6 +118,8 @@ export const api = {
     /** Consecutive requests to explain this question, so the backend can stop
         explaining and reword instead. */
     helpCount?: number;
+    /** The memory briefing, carried by the client because the server is stateless. */
+    remembered?: string;
   }) {
     return request<TurnResult>("/api/interview/turn", {
       archetype: "seed_vc",
