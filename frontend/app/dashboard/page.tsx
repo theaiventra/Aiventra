@@ -3,6 +3,7 @@ import { ArrowUpRight, BookOpen, FileText, Plus, Settings, Trash2 } from "lucide
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { useAccount } from "@/components/AccountButton";
 import { AppShell } from "@/components/AppShell";
 import { CountUp, Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { Button, Divider, Index, Label, Skeleton, TONE, cn, toneForScore } from "@/components/ui";
@@ -23,6 +24,7 @@ const QUICK = [
 
 export default function Dashboard() {
   const router = useRouter();
+  const account = useAccount();
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [draft, setDraft] = useState<{ name: string; answered: number; depth: Depth } | null>(null);
   const [savedIds, setSavedIds] = useState<Record<string, string>>({});
@@ -86,6 +88,26 @@ export default function Dashboard() {
           <Link href="/onboarding"><Button icon={<Plus size={14} />}>New analysis</Button></Link>
         </div>
       </Reveal>
+
+      {/* Signed out: say what an account adds, once, without blocking anything. */}
+      {account.enabled && account.ready && !account.signedIn && (
+        <Reveal>
+          <div className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-ink-200 px-5 py-4 dark:border-ink-800">
+            <div>
+              <p className="text-sm font-medium text-ink-900 dark:text-ink-100">
+                Sign in so Aiventra remembers your startup
+              </p>
+              <p className="mt-0.5 text-sm text-ink-600 dark:text-ink-400">
+                Your next interview picks up from what you told it last time, and your scores are tracked over time.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Link href="/login"><Button size="sm">Sign in</Button></Link>
+              <Link href="/signup"><Button size="sm" variant="secondary">Create account</Button></Link>
+            </div>
+          </div>
+        </Reveal>
+      )}
 
       {/* Picking up an interview you walked away from. */}
       {draft && (
@@ -226,8 +248,9 @@ export default function Dashboard() {
           </span>
         </div>
         <p className="mt-6 text-xs leading-relaxed text-ink-400 dark:text-ink-600">
-          Your analyses are saved in this browser only. Clearing your browser data removes
-          them, and they will not appear on another device.
+          {account.signedIn
+            ? `Signed in as ${account.email}. Your interview memory and scores are saved to your account; this list itself is kept in this browser.`
+            : "Your analyses are saved in this browser only. Clearing your browser data removes them, and they will not appear on another device."}
         </p>
       </div>
     </AppShell>

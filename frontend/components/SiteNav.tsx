@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Menu, X } from "lucide-react";
+import { AccountButton } from "./AccountButton";
 import { ThemeToggle } from "./ThemeToggle";
 import { HelpPanel } from "./Term";
 import { Button, Logo, cn } from "./ui";
@@ -10,14 +11,11 @@ import { Button, Logo, cn } from "./ui";
 /**
  * One header for the whole site.
  *
- * Two rules it exists to enforce:
+ * Three rules it exists to enforce:
  *   1. The logo always goes to the landing page, from every screen.
  *   2. There is always a way home, on every page, including on a phone.
- *
- * Sign in is deliberately absent. The login form currently accepts any email
- * and any password and saves nothing, so advertising it would put a real
- * password box in front of people for no reason. Add it back when accounts are
- * real.
+ *   3. Sign in / Sign out is always reachable. Accounts are real (Supabase),
+ *      and a sign-in page nothing links to might as well not exist.
  */
 
 export const NAV_LINKS = [
@@ -72,6 +70,7 @@ export function SiteNav({
         <div className="flex items-center gap-2">
           <HelpPanel />
           <ThemeToggle />
+          {!compact && <div className="hidden md:block"><AccountButton /></div>}
           {cta && !compact && (
             <Link href="/onboarding" className="hidden sm:block">
               <Button size="sm">Start</Button>
@@ -108,6 +107,9 @@ export function SiteNav({
             className="block py-2.5 text-sm text-ink-600 dark:text-ink-400">
             Settings
           </Link>
+          <div className="mt-1 border-t border-ink-200 pt-1 dark:border-ink-800">
+            <AccountButton stacked onDone={() => setOpen(false)} />
+          </div>
         </nav>
       )}
     </header>
