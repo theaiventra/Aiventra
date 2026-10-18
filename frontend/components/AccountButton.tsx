@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LogOut } from "lucide-react";
 import { authEnabled, signOut, supabase } from "@/lib/supabase";
-import { cn } from "./ui";
 
 /**
  * Sign in when signed out; the account's email and Sign out when signed in.
@@ -46,19 +45,21 @@ export function AccountButton({ stacked = false, onDone }: {
     router.push("/");
   }
 
+  const pill =
+    "inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm text-ink-600 transition-colors " +
+    "hover:bg-ink-950/5 hover:text-ink-950 dark:text-ink-400 dark:hover:bg-white/5 dark:hover:text-ink-100";
+
   if (email) {
-    return (
-      <div className={cn("flex items-center", stacked ? "justify-between py-2.5" : "gap-2")}>
-        <span title={email}
-          className={cn("truncate text-sm text-ink-500",
-            stacked ? "max-w-[60%]" : "hidden max-w-[160px] lg:inline")}>
-          {email}
-        </span>
-        <button onClick={leave}
-          className="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-sm text-ink-600 transition-colors hover:bg-ink-100 hover:text-ink-950 dark:text-ink-400 dark:hover:bg-ink-900 dark:hover:text-ink-100">
-          <LogOut size={14} /> Sign out
-        </button>
+    // In the header pill there is no room for an address; it is on hover instead.
+    return stacked ? (
+      <div className="flex items-center justify-between py-2.5">
+        <span title={email} className="max-w-[60%] truncate text-sm text-ink-500">{email}</span>
+        <button onClick={leave} className={pill}><LogOut size={14} /> Sign out</button>
       </div>
+    ) : (
+      <button onClick={leave} title={`Signed in as ${email}`} className={pill}>
+        <LogOut size={14} /> Sign out
+      </button>
     );
   }
 
@@ -68,9 +69,6 @@ export function AccountButton({ stacked = false, onDone }: {
       <Link href="/signup" onClick={onDone} className="text-sm text-ink-600 dark:text-ink-400">Create account</Link>
     </div>
   ) : (
-    <Link href="/login"
-      className="rounded px-2.5 py-1 text-sm text-ink-600 transition-colors hover:bg-ink-100 hover:text-ink-950 dark:text-ink-400 dark:hover:bg-ink-900 dark:hover:text-ink-100">
-      Sign in
-    </Link>
+    <Link href="/login" className={pill}>Sign in</Link>
   );
 }

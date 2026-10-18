@@ -1,4 +1,8 @@
 import type { Metadata } from "next";
+// Self-hosted through npm, so the build never depends on reaching a font CDN.
+import "@fontsource-variable/inter";
+import "@fontsource/instrument-serif/400-italic.css";
+import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 
 export const metadata: Metadata = {

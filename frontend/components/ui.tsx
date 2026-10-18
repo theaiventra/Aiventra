@@ -44,29 +44,32 @@ export const toneForScore = (s: number): Tone => (s >= 7 ? "good" : s >= 5 ? "ca
 /* ============================ button ============================ */
 
 type BtnProps = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onAnimationStart" | "onDragStart" | "onDragEnd" | "onDrag"> & {
-  variant?: "primary" | "secondary" | "ghost" | "danger";
+  variant?: "primary" | "secondary" | "ghost" | "danger" | "accent";
   size?: "sm" | "md" | "lg";
   loading?: boolean;
   icon?: React.ReactNode;
 };
 
+/** Pills, like the references. Black is the default; blue only for an AI action. */
 export function Button({
   variant = "primary", size = "md", loading, icon, className, children, disabled, ...p
 }: BtnProps) {
   const reduce = useReducedMotion();
   const variants = {
     primary:
-      "bg-ink-950 text-ink-50 hover:bg-ink-800 dark:bg-ink-50 dark:text-ink-950 dark:hover:bg-white",
+      "bg-ink-950 text-ink-50 shadow-float hover:bg-ink-800 dark:bg-ink-50 dark:text-ink-950 dark:hover:bg-white",
+    accent:
+      "bg-accent text-white shadow-glow hover:bg-accent-700",
     secondary:
-      "border border-ink-300 text-ink-800 hover:border-ink-950 hover:bg-ink-100/60 dark:border-ink-700 dark:text-ink-200 dark:hover:border-ink-400 dark:hover:bg-ink-900",
+      "border border-ink-300/80 bg-white/70 text-ink-900 backdrop-blur hover:border-ink-950 hover:bg-white dark:border-ink-700 dark:bg-ink-900/40 dark:text-ink-100 dark:hover:border-ink-400 dark:hover:bg-ink-900",
     ghost:
-      "text-ink-500 hover:bg-ink-100 hover:text-ink-950 dark:text-ink-400 dark:hover:bg-ink-900 dark:hover:text-ink-50",
+      "text-ink-600 hover:bg-ink-950/5 hover:text-ink-950 dark:text-ink-400 dark:hover:bg-white/5 dark:hover:text-ink-50",
     danger: "bg-rose-700 text-white hover:bg-rose-800",
   } as const;
   const sizes = {
-    sm: "h-8 px-3 text-xs gap-1.5",
-    md: "h-9 px-4 text-sm gap-2",
-    lg: "h-11 px-5 text-sm gap-2",
+    sm: "h-8 px-3.5 text-xs gap-1.5",
+    md: "h-10 px-5 text-sm gap-2",
+    lg: "h-12 px-6 text-[15px] gap-2",
   } as const;
 
   const inert = disabled || loading;
@@ -77,7 +80,7 @@ export function Button({
       whileTap={reduce || inert ? undefined : { scale: 0.985, y: 0 }}
       transition={spring}
       className={cn(
-        "inline-flex select-none items-center justify-center rounded font-medium",
+        "inline-flex select-none items-center justify-center rounded-full font-medium tracking-[-0.01em]",
         "transition-colors duration-150 disabled:pointer-events-none disabled:opacity-35",
         variants[variant], sizes[size], className
       )}
@@ -90,13 +93,14 @@ export function Button({
 }
 
 /* ============================ surfaces ============================
-   Cards are rare on purpose. Structure comes from rules and space. */
+   White surfaces float on the paper canvas. Still used sparingly: things
+   you can act on, or things that are genuinely a unit. */
 
 export function Card({ className, children, ...p }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-lg border border-ink-200 bg-white dark:border-ink-800 dark:bg-ink-900/40",
+        "rounded-xl border border-ink-200/70 bg-white dark:border-ink-800 dark:bg-ink-900/50",
         className
       )}
       {...p}
@@ -133,8 +137,8 @@ export function Chip({
 }: { className?: string; children: React.ReactNode; tone?: Tone }) {
   return (
     <span className={cn(
-      "inline-flex items-center gap-1.5 rounded-full px-2 py-[3px] font-mono text-mono-sm uppercase",
-      tone ? TONE[tone].soft : "bg-ink-100 text-ink-600 dark:bg-ink-900 dark:text-ink-400",
+      "inline-flex items-center gap-1.5 rounded-full px-2.5 py-[3px] font-mono text-mono-sm uppercase",
+      tone ? TONE[tone].soft : "bg-ink-950/[0.05] text-ink-600 dark:bg-white/[0.06] dark:text-ink-400",
       className
     )}>
       {children}
@@ -361,15 +365,55 @@ export function Progress({ value, className }: { value: number; className?: stri
   );
 }
 
-/** Wordmark. The dot is the only piece of brand furniture in the product. */
-export function Logo({ size = 24 }: { size?: number }) {
+/**
+ * The wordmark: "aiventra." drawn as shapes, not set in a font, so it looks the
+ * same everywhere. Ink follows the text colour (so it flips in dark mode); the
+ * i-dot and the full stop are the brand blue. Master files: business/brand/.
+ * `size` is the rendered height in px.
+ */
+export function Logo({ size = 24, className }: { size?: number; className?: string }) {
   return (
-    <span className="flex items-center gap-2.5">
-      <span className="relative grid place-items-center" style={{ width: size, height: size }}>
-        <span className="absolute inset-0 rounded-[3px] bg-ink-950 dark:bg-ink-50" />
-        <span className="absolute h-1 w-1 rounded-full bg-ink-50 dark:bg-ink-950" />
-      </span>
-      <span className="text-sm font-medium tracking-tight text-ink-950 dark:text-ink-50">Aiventra</span>
+    <svg
+      viewBox="-4 8 464 96" height={size} width={(size * 464) / 96}
+      role="img" aria-label="Aiventra"
+      className={cn("block shrink-0 text-ink-950 dark:text-ink-50", className)}
+    >
+      <g fill="none" stroke="currentColor" strokeWidth="16">
+        <circle cx="30" cy="70" r="22" />
+        <path d="M52 40V100M74 40V100" />
+        <path d="M204 70A22 22 0 1 0 198.85 84.14" />
+        <path d="M226 40V100M226 70A22 22 0 0 1 270 70V100" />
+        <path d="M303 22V100" />
+        <path d="M336 40V100M336 70A22 22 0 0 1 358 48H368" />
+        <circle cx="402" cy="70" r="22" />
+        <path d="M424 40V100" />
+      </g>
+      <g fill="currentColor">
+        <polygon points="88,40 105,40 118,82 131,40 148,40 126,100 110,100" />
+        <rect x="158" y="64" width="54" height="12" />
+        <rect x="283" y="40" width="40" height="14" />
+      </g>
+      <g className="fill-accent-600 dark:fill-accent-500">
+        <circle cx="74" cy="22" r="9" />
+        <circle cx="446" cy="91" r="9" />
+      </g>
+    </svg>
+  );
+}
+
+/** Small rounded label used above hero headings: "● Startup intelligence". */
+export function Pill({ children, className, dot = true }: {
+  children: React.ReactNode; className?: string; dot?: boolean;
+}) {
+  return (
+    <span className={cn(
+      "inline-flex items-center gap-2 rounded-full border border-ink-200/80 bg-white/70 px-3 py-1",
+      "text-xs font-medium text-ink-700 backdrop-blur",
+      "dark:border-ink-800 dark:bg-ink-900/60 dark:text-ink-300",
+      className
+    )}>
+      {dot && <span className="h-1.5 w-1.5 rounded-full bg-accent-500" aria-hidden="true" />}
+      {children}
     </span>
   );
 }

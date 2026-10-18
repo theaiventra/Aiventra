@@ -1,5 +1,14 @@
 # Aiventra — UX strategy and design system
 
+> **October 2026 redesign — visual layer updated, strategy unchanged.** References: CoolDock,
+> Supaste, Cuberto, Outcrowd, Rekorder Studios, IEEE RAS VITC, plus Apple, Linear, Vercel and
+> Stripe. What changed: warm paper canvas (`paper`) with white floating surfaces; Inter
+> (self-hosted), very large tightly tracked display type, an italic serif (Instrument Serif,
+> `.serif-accent`) for the one word in a headline that carries the meaning; JetBrains Mono for
+> labels; one accent, ultramarine `accent` (#2E4BFF), used for AI moments and focus only;
+> pill buttons, a floating pill nav, radii up to 36px. Tokens live in `frontend/tailwind.config.ts`.
+> Sections 1, 2, 5 and 6 below still hold. Where section 4 disagrees with the config, the config wins.
+
 ---
 
 ## 1. UX strategy

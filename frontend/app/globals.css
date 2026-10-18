@@ -7,20 +7,22 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
-    font-feature-settings: "kern" 1, "liga" 1, "cv11" 1;
+    /* Inter: single-storey a off, open digits, disambiguated l/I. */
+    font-feature-settings: "kern" 1, "liga" 1, "cv11" 1, "ss03" 1;
+    scroll-behavior: smooth;
   }
   body {
-    @apply bg-ink-50 text-ink-950 antialiased dark:bg-ink-950 dark:text-ink-50;
+    @apply bg-paper text-ink-950 antialiased dark:bg-ink-950 dark:text-ink-50;
   }
-  ::selection { @apply bg-ink-950 text-ink-50 dark:bg-ink-50 dark:text-ink-950; }
+  ::selection { @apply bg-accent text-white; }
   ::placeholder { @apply text-ink-400 dark:text-ink-600; }
 
-  /* Focus is a hairline ring, not a glow. */
   :focus-visible {
-    @apply outline-none ring-1 ring-ink-950 ring-offset-2 ring-offset-ink-50
-           dark:ring-ink-100 dark:ring-offset-ink-950;
+    @apply outline-none ring-2 ring-accent/70 ring-offset-2 ring-offset-paper
+           dark:ring-accent-400/80 dark:ring-offset-ink-950;
   }
-  h1, h2, h3, h4 { @apply font-medium; }
+  h1, h2 { @apply font-semibold; }
+  h3, h4 { @apply font-medium; }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-thumb { @apply rounded-full bg-ink-300 dark:bg-ink-800; }
   ::-webkit-scrollbar-track { background: transparent; }
@@ -28,31 +30,79 @@
 
 @layer utilities {
   .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
-  /* The second voice: mono, uppercase, wide. Used for labels, indices, metadata. */
+  /* The second voice: mono, uppercase, wide. Labels, indices, metadata. */
   .label {
-    @apply font-mono text-mono-xs uppercase text-ink-400 dark:text-ink-500;
+    @apply font-mono text-mono-xs uppercase text-ink-500 dark:text-ink-500;
+  }
+  /* The third voice: one italic serif word inside a sans headline. */
+  .serif-accent {
+    @apply font-serif font-normal italic;
+    letter-spacing: -0.02em;
   }
   .measure { max-width: 66ch; }
   .rule { @apply border-ink-200 dark:border-ink-800; }
   .hair { @apply border-b border-ink-200 dark:border-ink-800; }
-  /* Very faint grid, only where a surface needs to read as "instrumented". */
+  /* White surface floating on the paper canvas. */
+  .surface {
+    @apply rounded-2xl border border-ink-200/70 bg-white shadow-lift
+           dark:border-ink-800 dark:bg-ink-900/60 dark:shadow-none;
+  }
+  /* Faint grid, only where a surface should read as "instrumented". */
   .graph {
     background-image:
-      linear-gradient(to right, rgb(12 10 9 / 0.035) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(12 10 9 / 0.035) 1px, transparent 1px);
-    background-size: 32px 32px;
+      linear-gradient(to right, rgb(12 10 9 / 0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(12 10 9 / 0.045) 1px, transparent 1px);
+    background-size: 40px 40px;
   }
-  .dark .graph {
+  .dark .graph, .graph-dark {
     background-image:
-      linear-gradient(to right, rgb(250 250 249 / 0.03) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(250 250 249 / 0.03) 1px, transparent 1px);
+      linear-gradient(to right, rgb(250 250 249 / 0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(250 250 249 / 0.045) 1px, transparent 1px);
+    background-size: 40px 40px;
   }
-  .fade-edge {
-    mask-image: linear-gradient(to bottom, black 60%, transparent 100%);
+  .fade-edge { mask-image: linear-gradient(to bottom, black 60%, transparent 100%); }
+  .fade-x {
+    mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
   }
 }
 
+/* Landing hero: the last line of the headline rolls like a barrel.
+   Four faces 90° apart; translateZ is half the face height, so it scales with the type. */
+.barrel {
+  position: relative;
+  display: block;
+  height: 1em;
+  transform-style: preserve-3d;
+  transform: translateZ(-.5em);
+  animation: barrel 10s cubic-bezier(.7, 0, .2, 1) infinite;
+}
+.barrel > span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+.barrel > span:nth-child(1) { transform: rotateX(0deg) translateZ(.5em); }
+.barrel > span:nth-child(2) { transform: rotateX(-90deg) translateZ(.5em); }
+.barrel > span:nth-child(3) { transform: rotateX(-180deg) translateZ(.5em); }
+.barrel > span:nth-child(4) { transform: rotateX(-270deg) translateZ(.5em); }
+/* translateZ(-.5em) pulls the barrel back so the face in front sits flat on the
+   page. Without it the front face is half a line closer than the headline, and
+   perspective magnifies it and shifts it off the left edge. */
+@keyframes barrel {
+  0%, 20%   { transform: translateZ(-.5em) rotateX(0deg); }
+  25%, 45%  { transform: translateZ(-.5em) rotateX(90deg); }
+  50%, 70%  { transform: translateZ(-.5em) rotateX(180deg); }
+  75%, 95%  { transform: translateZ(-.5em) rotateX(270deg); }
+  100%      { transform: translateZ(-.5em) rotateX(360deg); }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .barrel { animation: none; }
   *, *::before, *::after {
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
