@@ -287,6 +287,11 @@ def test_vague_answer_produces_a_follow_up_on_the_same_area():
     assert body["reply"]["verdict"] == "vague"
     assert body["reply"]["isFollowUp"] is True
     assert body["reply"]["area"] == "problem_evidence"
+    # A follow-up carries tappable options like any other question, not just
+    # the two escape hatches, and tells the client whether they combine.
+    assert len(body["reply"]["options"]) > 2
+    assert "multiSelect" in body["reply"]
+    assert isinstance(body["reply"]["multiSelect"], bool)
 
 
 def test_solid_answer_advances_to_a_new_area():

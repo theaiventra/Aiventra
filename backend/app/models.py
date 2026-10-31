@@ -255,6 +255,10 @@ class Message(BaseModel):
     transcript as their own words.
     """
     options: list[str] = []
+    """True when more than one option can be tapped at once — the options describe
+    things that can all be true together (kinds of evidence, channels). The client
+    joins the tapped options into one answer. False when they are alternatives."""
+    multiSelect: bool = False
     """True when this message answers a question the founder asked us.
 
     The client must NOT close the current turn on one of these: the founder asked

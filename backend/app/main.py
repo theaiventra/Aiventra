@@ -138,6 +138,7 @@ async def start(req: StartRequest, who: Optional[Principal] = Depends(optional_u
     return StartResponse(
         reply=Message(id="m0", role="ai", text=ask.question, area=move.area,
                       hint=AREA_HINTS.get(move.area), options=ask.options,
+                      multiSelect=ask.multi,
                       terms=glossary.terms_for(move.area)),
         checklist=checklist,
         remembered=welcome,
@@ -229,6 +230,7 @@ async def turn(req: TurnRequest):
             id=f"m{turn_number}", role="ai", text=ask.question, area=move.area,
             isFollowUp=is_follow_up, verdict=result.verdict, missing=result.missing or None,
             hint=AREA_HINTS.get(move.area), options=ask.options,
+            multiSelect=ask.multi,
             terms=glossary.terms_for(move.area),
             isGapFill=is_gap_fill,
         ),

@@ -9,9 +9,15 @@ from .model_client import NoAPIKey, complete_json
 
 
 class Ask(NamedTuple):
-    """A question plus the answers a founder can tap instead of typing."""
+    """A question plus the answers a founder can tap instead of typing.
+
+    `multi` is True when several options could all be true for this founder at
+    once (kinds of evidence, channels, reasons), so the client lets them tap more
+    than one. False when the options are alternatives (stage, team size).
+    """
     question: str
     options: list[str]
+    multi: bool = False
 
 log = logging.getLogger("aiventra.questioner")
 
@@ -191,10 +197,35 @@ FALLBACK_OPTIONS: dict[ProbeArea, list[str]] = {
     ],
 }
 
+# Areas whose written options can all be true at once — a founder may have the
+# problem themselves AND have spoken to people, reach customers on campus AND
+# through partnerships. Everything else is a set of alternatives.
+FALLBACK_MULTI: frozenset[ProbeArea] = frozenset({
+    ProbeArea.PROBLEM_EVIDENCE,
+    ProbeArea.WHY_NOW,
+    ProbeArea.FREE_SUBSTITUTE,
+    ProbeArea.GTM,
+    ProbeArea.MOAT,
+    ProbeArea.FOUNDER_FIT,
+})
+
 # Always offered, whatever the model produces. The first keeps an honest gap
 # honest; the second stops the options from becoming a cage.
 CONCEDE = "I have not looked into this yet"
 FREEFORM = "Something else — let me type it"
+
+
+def _clean_options(raw) -> list[str]:
+    """Model-written options that pass the rules; may be empty."""
+    out: list[str] = []
+    for o in (raw or [])[:5]:
+        text = " ".join(str(o).split()).strip(' ".')
+        if not text or any(ch.isdigit() for ch in text):
+            continue
+        if len(text.split()) > 12 or text.lower() in {x.lower() for x in out}:
+            continue
+        out.append(text[:80])
+    return out
 
 
 def _options(raw, area: ProbeArea) -> list[str]:
@@ -204,15 +235,7 @@ def _options(raw, area: ProbeArea) -> list[str]:
     founder's answer in the transcript, and the report treats the transcript as
     their own words, so an option may never invent a figure for them.
     """
-    out: list[str] = []
-    for o in (raw or [])[:5]:
-        text = " ".join(str(o).split()).strip(' ".')
-        if not text or any(ch.isdigit() for ch in text):
-            continue
-        if len(text.split()) > 12 or text.lower() in {x.lower() for x in out}:
-            continue
-        out.append(text[:80])
-
+    out = _clean_options(raw)
     if len(out) < 2:
         out = list(FALLBACK_OPTIONS.get(area, []))
 
@@ -222,6 +245,21 @@ def _options(raw, area: ProbeArea) -> list[str]:
         out.append(CONCEDE)
     out.append(FREEFORM)
     return out
+
+
+def _multi(raw_flag, raw_options, area: ProbeArea, options: list[str]) -> bool:
+    """Whether the client should let the founder tap more than one option.
+
+    The model's flag is trusted only for the model's own options. When we fell
+    back to the written ones, the written answer decides. With fewer than two
+    real options there is nothing to combine, so never.
+    """
+    real = [o for o in options if o not in (CONCEDE, FREEFORM)]
+    if len(real) < 2:
+        return False
+    if len(_clean_options(raw_options)) < 2:
+        return area in FALLBACK_MULTI
+    return raw_flag is True or str(raw_flag).strip().lower() == "true"
 
 
 def _recent(transcript: list[Turn], n: int = 4) -> str:
@@ -251,16 +289,34 @@ async def ask(
     # A gap fill needs a fresh angle, so never reuse the earlier follow-up wording.
     # The evaluator's suggestion is used only if it is a real question — otherwise
     # we fall through and write one properly.
+    #
+    # When it is usable, the evaluator's wording is kept exactly (it knows what was
+    # missing) and the model is asked ONLY for the tappable options. Follow-ups used
+    # to ship with no options at all, on the grounds that any option would be a
+    # guess at the founder's specifics. That was too strict: an option can describe
+    # the KIND of evidence ("I spoke to a few people informally") without inventing
+    # a name or a number, and forcing people to type at the hardest question is
+    # exactly where they quit.
+    fixed = ""
     if is_follow_up and not gap_fill:
-        suggested = _clean(suggested_followup)
-        if suggested:
-            # A follow-up asks for detail we do not have, so canned options would
-            # be guesses. Only the honest ones are offered.
-            return Ask(suggested, [CONCEDE, FREEFORM])
+        fixed = _clean(suggested_followup)
 
     cfg = ARCHETYPES[archetype]
 
-    if gap_fill:
+    if fixed:
+        mode = (
+            "The next question has ALREADY been written and must be used word for word:\n"
+            f"\"{fixed}\"\n"
+            "Put it in the \"question\" field unchanged. Your job here is only the tappable options.\n"
+            "This is a follow-up: their last answer was light on detail"
+            f"{(' — what would help: ' + missing) if missing else ''}.\n"
+            "The options must describe the KIND of evidence, experience or situation behind their "
+            "earlier answer — for example: spoke to a few people informally / ran proper interviews / "
+            "watched it happen but did not ask anyone / read about it online. Never a specific name, "
+            "number, place, date or event: only the founder knows those, and they must type them. "
+            "Include the honest option that they have not looked into it yet."
+        )
+    elif gap_fill:
         # We asked once and got nothing usable. Come back with the plainest
         # possible version and say why we are asking again.
         mode = (
@@ -346,7 +402,11 @@ async def ask(
         "- NEVER include a number, a figure, a price or a date. Tapping one makes it their "
         "answer, and putting a number they never said into their own words is forbidden.\n"
         "- Never make one option obviously the 'right' one.\n\n"
-        'Output ONLY this JSON: {"question":"...","options":["...","...","..."]}'
+        "Then set \"multi\": true if several of your options could all be true for this founder "
+        "at the same time (kinds of evidence, channels, reasons, sources of an advantage), or "
+        "false if they are alternatives where only one applies (stage, team size, pricing model, "
+        "how much is built).\n\n"
+        'Output ONLY this JSON: {"question":"...","options":["...","...","..."],"multi":false}'
     )
     prompt = f"""STARTUP: {profile.name} — {profile.oneLiner}
 STAGE: {profile.stage} | CUSTOMER: {profile.targetCustomer or 'unspecified'}
@@ -363,10 +423,14 @@ RECENT EXCHANGE:
 
     try:
         data = await complete_json(prompt, system=system, max_tokens=400, temperature=0.6) or {}
-        question = _clean(str(data.get("question", ""))) or FALLBACK[area]
-        return Ask(question, _options(data.get("options"), area))
+        # The evaluator's follow-up wording wins over anything the model rewrote.
+        question = fixed or _clean(str(data.get("question", ""))) or FALLBACK[area]
+        raw_options = data.get("options")
+        options = _options(raw_options, area)
+        return Ask(question, options, _multi(data.get("multi"), raw_options, area, options))
     except NoAPIKey:
         raise  # misconfiguration must surface, not hide behind a canned question
     except Exception as e:
         log.warning("questioner failed, using fallback for %s: %s", area, e)
-        return Ask(FALLBACK[area], _options(None, area))
+        options = _options(None, area)
+        return Ask(fixed or FALLBACK[area], options, _multi(None, None, area, options))

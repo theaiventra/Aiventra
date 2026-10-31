@@ -1,5 +1,5 @@
 "use client";
-import { CornerDownLeft, Keyboard, Mic, X } from "lucide-react";
+import { Check, CornerDownLeft, Keyboard, Mic, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -28,6 +28,12 @@ const VERDICT: Record<Verdict, { label: string; cls: string }> = {
 /** Must match questioner.FREEFORM on the backend. This chip opens the text box
     rather than being sent as an answer. */
 const FREEFORM = "Something else — let me type it";
+/** Must match questioner.CONCEDE on the backend. An honest "I don't know" rules
+    out the other options, so it always sends on its own, even when the rest of
+    the options can be combined. */
+const CONCEDE = "I have not looked into this yet";
+/** How several tapped options become one answer in the founder's own words. */
+const JOIN = "; ";
 
 const DOT: Record<Verdict, string> = {
   answered: "bg-emerald-600 dark:bg-emerald-500",
@@ -49,6 +55,9 @@ export default function Interview() {
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showText, setShowText] = useState(false);
+  /** Options tapped so far on a multi-select question. Sent together as one
+      answer, optionally with whatever was typed. Cleared on every new question. */
+  const [picked, setPicked] = useState<string[]>([]);
   /** Consecutive "what do you mean?" replies. After a few, the wording is our
       problem, so the backend stops explaining and rephrases instead. */
   const [helpCount, setHelpCount] = useState(0);
@@ -95,6 +104,8 @@ export default function Interview() {
   useEffect(() => { sendRef.current = (t: string) => { void send(t); }; });
 
   const lastAi = [...messages].reverse().find((m) => m.role === "ai");
+  // A new question means a clean slate of tapped options.
+  useEffect(() => { setPicked([]); }, [lastAi?.id]);
   const spokenFor = useRef<string | null>(null);
   useEffect(() => {
     if (!voice.enabled || !lastAi || done) return;
@@ -124,10 +135,19 @@ export default function Interview() {
     }
   }
 
+  /** Toggle an option on a multi-select question. */
+  function toggle(o: string) {
+    setPicked((p) => (p.includes(o) ? p.filter((x) => x !== o) : [...p, o]));
+  }
+
   async function send(override?: string) {
-    const text = (override ?? draft).trim();
+    // With no override, the answer is everything tapped plus anything typed —
+    // in the order the founder chose them, so the transcript reads as their words.
+    const text = (override !== undefined
+      ? override
+      : [...picked, draft.trim()].filter(Boolean).join(JOIN)).trim();
     if (!text || thinking || done || !profile) return;
-    setDraft(""); setError(null);
+    setDraft(""); setPicked([]); setError(null);
     setMessages((m) => [...m, { id: `f${transcript.length}`, role: "founder", text }]);
     setThinking(true);
     try {
@@ -309,27 +329,63 @@ export default function Interview() {
                         what makes people abandon the interview halfway. */}
                     {!done && !!m.options?.length && (
                       <div className="mt-4 flex flex-wrap gap-2">
-                        {m.options.map((o) =>
-                          o === FREEFORM ? (
+                        {m.options.map((o) => {
+                          if (o === FREEFORM) {
+                            return (
+                              <button key={o} type="button" disabled={thinking}
+                                onClick={() => { setShowText(true); inputRef.current?.focus(); }}
+                                className="rounded-full border border-dashed border-ink-300 px-3.5 py-1.5 text-sm text-ink-500 transition-colors hover:border-ink-500 hover:text-ink-900 disabled:opacity-40 dark:border-ink-700 dark:hover:border-ink-500 dark:hover:text-ink-100">
+                                {o}
+                              </button>
+                            );
+                          }
+                          // Alternatives, or the honest "not looked into it": one tap
+                          // is the whole answer, so it sends straight away.
+                          if (!m.multiSelect || o === CONCEDE) {
+                            return (
+                              <button key={o} type="button" disabled={thinking}
+                                onClick={() => void send(o)}
+                                className="rounded-full border border-ink-300 px-3.5 py-1.5 text-sm text-ink-700 transition-colors hover:border-ink-900 hover:bg-ink-900 hover:text-white disabled:opacity-40 dark:border-ink-700 dark:text-ink-300 dark:hover:border-ink-100 dark:hover:bg-ink-100 dark:hover:text-ink-900">
+                                {o}
+                              </button>
+                            );
+                          }
+                          // Several can be true at once: tap to toggle, send below.
+                          const on = picked.includes(o);
+                          return (
                             <button key={o} type="button" disabled={thinking}
-                              onClick={() => { setShowText(true); inputRef.current?.focus(); }}
-                              className="rounded-full border border-dashed border-ink-300 px-3.5 py-1.5 text-sm text-ink-500 transition-colors hover:border-ink-500 hover:text-ink-900 disabled:opacity-40 dark:border-ink-700 dark:hover:border-ink-500 dark:hover:text-ink-100">
+                              role="checkbox" aria-checked={on}
+                              onClick={() => toggle(o)}
+                              className={cn(
+                                "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm transition-colors disabled:opacity-40",
+                                on
+                                  ? "border-ink-900 bg-ink-900 text-white dark:border-ink-100 dark:bg-ink-100 dark:text-ink-900"
+                                  : "border-ink-300 text-ink-700 hover:border-ink-900 dark:border-ink-700 dark:text-ink-300 dark:hover:border-ink-100",
+                              )}>
+                              {on && <Check size={13} strokeWidth={2.5} />}
                               {o}
                             </button>
-                          ) : (
-                            <button key={o} type="button" disabled={thinking}
-                              onClick={() => void send(o)}
-                              className="rounded-full border border-ink-300 px-3.5 py-1.5 text-sm text-ink-700 transition-colors hover:border-ink-900 hover:bg-ink-900 hover:text-white disabled:opacity-40 dark:border-ink-700 dark:text-ink-300 dark:hover:border-ink-100 dark:hover:bg-ink-100 dark:hover:text-ink-900">
-                              {o}
-                            </button>
-                          )
-                        )}
+                          );
+                        })}
                       </div>
                     )}
                     {!done && !!m.options?.length && (
-                      <p className="mt-2 text-xs text-ink-400 dark:text-ink-600">
-                        Tap one, or add your own detail below. More detail gives a better report.
-                      </p>
+                      m.multiSelect ? (
+                        <div className="mt-3 flex flex-wrap items-center gap-3">
+                          <p className="text-xs text-ink-400 dark:text-ink-600">
+                            Tap everything that applies, then send. You can add your own detail below too.
+                          </p>
+                          {picked.length > 0 && (
+                            <Button size="sm" onClick={() => void send()} disabled={thinking} loading={thinking}>
+                              Send {picked.length === 1 ? "this" : `these ${picked.length}`}
+                            </Button>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-xs text-ink-400 dark:text-ink-600">
+                          Tap one, or add your own detail below. More detail gives a better report.
+                        </p>
+                      )
                     )}
 
                     <Terms defs={m.terms} />
@@ -430,8 +486,8 @@ export default function Interview() {
                     <CornerDownLeft size={11} /> Cmd + Enter to send
                   </span>
                 )}
-                <Button onClick={() => send()} disabled={!draft.trim() || thinking} loading={thinking} className="ml-auto">
-                  Send
+                <Button onClick={() => send()} disabled={(!draft.trim() && picked.length === 0) || thinking} loading={thinking} className="ml-auto">
+                  {picked.length > 0 && draft.trim() ? "Send with selected" : "Send"}
                 </Button>
               </div>
             </>

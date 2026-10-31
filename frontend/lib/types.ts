@@ -71,6 +71,10 @@ export interface Message {
   isHelp?: boolean;
   /** Tappable answers, so nobody has to type a paragraph. Never contain figures. */
   options?: string[];
+  /** True when several options can be true at once (kinds of evidence, channels),
+      so more than one can be tapped and they are sent together as one answer.
+      False when the options are alternatives and a tap sends straight away. */
+  multiSelect?: boolean;
 }
 
 export interface CategoryScore {
