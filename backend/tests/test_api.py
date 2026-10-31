@@ -294,6 +294,69 @@ def test_vague_answer_produces_a_follow_up_on_the_same_area():
     assert isinstance(body["reply"]["multiSelect"], bool)
 
 
+def _two_vague_answers(tapped_second: bool):
+    """Vague typed answer, then a vague answer to the follow-up."""
+    start = client.post("/api/interview/start", json={"profile": PROFILE}).json()
+    t = [{"area": start["reply"]["area"], "question": start["reply"]["text"]}]
+    first = client.post("/api/interview/turn", json={
+        "profile": PROFILE, "checklist": start["checklist"], "transcript": t,
+        "answer": "We have a lot of interest from founders.",
+    }).json()
+    assert first["reply"]["isFollowUp"] is True
+    t = [{**t[0], "answer": "We have a lot of interest from founders.", "verdict": "vague"},
+         {"area": first["reply"]["area"], "question": first["reply"]["text"]}]
+    return client.post("/api/interview/turn", json={
+        "profile": PROFILE, "checklist": first["checklist"], "transcript": t,
+        "answer": "I have spoken to a lot of people informally", "tapped": tapped_second,
+    }).json()
+
+
+def test_a_tapped_answer_to_a_follow_up_moves_on_instead_of_asking_a_third_time():
+    """The loop: tap, 'more detail please', tap, 'more detail please'. Options are
+    category-level, so a tapped answer can never carry what the follow-up wants."""
+    r = _two_vague_answers(tapped_second=True)
+    assert r["reply"]["area"] != "problem_evidence"
+    assert r["reply"]["isFollowUp"] is False
+
+
+def test_a_typed_vague_answer_keeps_the_normal_follow_up_budget():
+    r = _two_vague_answers(tapped_second=False)
+    assert r["reply"]["area"] == "problem_evidence"
+    assert r["reply"]["isFollowUp"] is True
+
+
+def test_health_shows_which_models_are_configured_but_never_keys():
+    body = client.get("/health").json()
+    assert set(body["chains"]) == {"main", "evaluator"}
+    flat = " ".join(body["chains"]["main"] + body["chains"]["evaluator"])
+    assert "key" not in flat.lower()
+
+
+def test_a_dead_main_chain_falls_back_to_the_evaluators_models(monkeypatch):
+    """Production ran for weeks with MODEL_CHAIN pointing at a model that failed
+    every call: every question and report was fallback text, while the evaluator
+    on its own chain worked. One dead setting must not do that again."""
+    import asyncio
+    from app import model_client
+    from app.config import get_settings
+    s = get_settings()
+    monkeypatch.setattr(s, "gemini_key", "test")
+    monkeypatch.setattr(s, "model_chain", ["gemini:retired-model"])
+    monkeypatch.setattr(s, "evaluator_chain", ["gemini:working-model"])
+    tried = []
+
+    async def fake_gemini(model, system, prompt, max_tokens, temperature):
+        tried.append(model)
+        if model == "retired-model":
+            raise model_client._Retryable("gemini retired-model -> 404")
+        return '{"ok": true}'
+    monkeypatch.setattr(model_client, "_gemini", fake_gemini)
+
+    out = asyncio.run(model_client.complete_json("hi"))
+    assert out == {"ok": True}
+    assert tried == ["retired-model", "working-model"]
+
+
 def test_solid_answer_advances_to_a_new_area():
     start = client.post("/api/interview/start", json={"profile": PROFILE}).json()
     transcript = [{"area": start["reply"]["area"], "question": start["reply"]["text"]}]

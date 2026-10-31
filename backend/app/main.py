@@ -93,6 +93,9 @@ async def health():
             "origins": settings.allowed_origins,
             "regex": settings.allowed_origin_regex or None,
         },
+        # Model NAMES only, never keys. A dead model name here meant every
+        # question and report ran on fallback text for weeks while /health said ok.
+        "chains": {"main": settings.model_chain, "evaluator": settings.evaluator_chain},
     }
 
 
@@ -137,7 +140,7 @@ async def start(req: StartRequest, who: Optional[Principal] = Depends(optional_u
     )
     return StartResponse(
         reply=Message(id="m0", role="ai", text=ask.question, area=move.area,
-                      hint=AREA_HINTS.get(move.area), options=ask.options,
+                      hint=ask.hint or AREA_HINTS.get(move.area), options=ask.options,
                       multiSelect=ask.multi,
                       terms=glossary.terms_for(move.area)),
         checklist=checklist,
@@ -191,9 +194,15 @@ async def turn(req: TurnRequest):
     if result.alsoCovered:
         checklist = engine.record_volunteered(checklist, result.alsoCovered, result.facts)
     turn_number = len(req.transcript)
+    # A tapped answer to a question we already followed up on: the options are
+    # all they have for this area right now. Asking a third time is a loop, not
+    # diligence, so leave the area as it is and move on. A typed answer keeps the
+    # normal follow-up budget.
+    asked_before = any(t.area is area for t in req.transcript[:-1])
+    stay = None if (req.tapped and asked_before) else area
     move = engine.decide_next(
         checklist, req.archetype, turn_number, engine.max_turns_for(req.depth),
-        current_area=area, depth=req.depth,
+        current_area=stay, depth=req.depth,
     )
 
     if move.action == "end" or move.area is None:
@@ -229,7 +238,7 @@ async def turn(req: TurnRequest):
         reply=Message(
             id=f"m{turn_number}", role="ai", text=ask.question, area=move.area,
             isFollowUp=is_follow_up, verdict=result.verdict, missing=result.missing or None,
-            hint=AREA_HINTS.get(move.area), options=ask.options,
+            hint=ask.hint or AREA_HINTS.get(move.area), options=ask.options,
             multiSelect=ask.multi,
             terms=glossary.terms_for(move.area),
             isGapFill=is_gap_fill,

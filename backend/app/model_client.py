@@ -83,12 +83,17 @@ async def _gemini(model: str, system: str, prompt: str, max_tokens: int, tempera
         raise _Retryable(f"gemini {model} -> {r.status_code}: {r.text[:200]}")
     r.raise_for_status()
     data = r.json()
+    # finishReason says WHY nothing came back: MAX_TOKENS (the budget ran out,
+    # often on thinking), SAFETY, or a model that is being retired. Without it
+    # the log only says "empty", which is how a dead chain went unnoticed.
+    cand = (data.get("candidates") or [{}])[0]
+    reason = cand.get("finishReason", "unknown")
     try:
-        text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"]).strip()
-    except (KeyError, IndexError):
-        raise _Retryable(f"gemini {model} returned no candidates")
+        text = "".join(p.get("text", "") for p in cand["content"]["parts"]).strip()
+    except (KeyError, IndexError, TypeError):
+        raise _Retryable(f"gemini {model} returned no content (finishReason={reason})")
     if not text:
-        raise _Retryable(f"gemini {model} returned empty text")
+        raise _Retryable(f"gemini {model} returned empty text (finishReason={reason})")
     return text
 
 
@@ -105,14 +110,23 @@ async def complete(
         raise NoAPIKey(
             "No ANTHROPIC_API_KEY or GEMINI_API_KEY set. Copy .env.example to .env and add at least one."
         )
-    models = chain or s.model_chain
+    primary = list(chain or s.model_chain)
+    # Engineering rule 5, applied across chains. Two chains are configured
+    # separately (MODEL_CHAIN, EVALUATOR_CHAIN), so one can be dead while the other
+    # works — which silently put every question and every report on fallback
+    # text while the evaluator carried on fine. If the requested chain is
+    # exhausted, try the other chain's models before giving up.
+    backup = [m for m in (*s.model_chain, *s.evaluator_chain) if m not in primary]
     last: Optional[Exception] = None
-    for entry in models:
+    for i, entry in enumerate(primary + backup):
         provider, _, model = entry.partition(":")
         fn = {"anthropic": _anthropic, "gemini": _gemini}.get(provider)
         if fn is None:
             log.warning("unknown provider in chain: %s", entry)
             continue
+        if i == len(primary):
+            log.error("every model in the requested chain failed (%s); trying backups %s",
+                      ",".join(primary), ",".join(backup))
         try:
             return await fn(model, system, prompt, max_tokens, temperature)
         except (_Retryable, httpx.TimeoutException, httpx.HTTPError) as e:

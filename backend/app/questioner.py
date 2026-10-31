@@ -2,7 +2,7 @@
 has already decided which area to ask about and whether this is a follow-up."""
 import logging
 
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 
 from .models import AREA_INTENT, ARCHETYPES, ProbeArea, StartupProfile, Turn
 from .model_client import NoAPIKey, complete_json
@@ -18,6 +18,15 @@ class Ask(NamedTuple):
     question: str
     options: list[str]
     multi: bool = False
+    """Overrides the area's standing hint when this question asks something
+    different from what that hint describes. Empty means use the area's."""
+    hint: str = ""
+
+
+PROBLEM_FIRST_HINT = (
+    "Pick the ones closest to your problem, or describe it in your own words. "
+    "The next question asks how you know it is real."
+)
 
 log = logging.getLogger("aiventra.questioner")
 
@@ -197,6 +206,21 @@ FALLBACK_OPTIONS: dict[ProbeArea, list[str]] = {
     ],
 }
 
+# Written options for a FOLLOW-UP, where they differ from the first question's.
+# Re-offering the first question's options on the follow-up is how a founder got
+# asked about the problem three times: they tapped "I have spoken to people", were
+# asked for specifics, and were shown "I have spoken to people" again. A
+# follow-up on the problem asks for the evidence behind it, so its options are
+# kinds of evidence.
+FOLLOWUP_FALLBACK_OPTIONS: dict[ProbeArea, list[str]] = {
+    ProbeArea.PROBLEM_EVIDENCE: [
+        "I have spoken to a few people informally",
+        "I ran proper interviews with people who have it",
+        "I have watched people struggle but not asked them",
+        "I have only read about it online",
+    ],
+}
+
 # Areas whose written options can all be true at once — a founder may have the
 # problem themselves AND have spoken to people, reach customers on campus AND
 # through partnerships. Everything else is a set of alternatives.
@@ -215,39 +239,75 @@ CONCEDE = "I have not looked into this yet"
 FREEFORM = "Something else — let me type it"
 
 
-def _clean_options(raw) -> list[str]:
-    """Model-written options that pass the rules; may be empty."""
+# How the client joins several tapped options into one answer. Must match JOIN in
+# frontend/app/interview/page.tsx — it is how we read back what was chosen.
+JOIN = "; "
+
+
+def chosen(transcript: list[Turn], area: ProbeArea) -> list[str]:
+    """Everything the founder has already said in this area, piece by piece.
+
+    Tapped options arrive joined by JOIN, so splitting recovers them. Used to
+    make sure an option is never offered twice in the same area: re-offering the
+    answer someone just gave is a loop, not a question.
+    """
     out: list[str] = []
-    for o in (raw or [])[:5]:
+    for t in transcript:
+        if t.area is area and t.answer:
+            out.extend(p.strip() for p in t.answer.split(JOIN.strip()) if p.strip())
+    return out
+
+
+def _clean_options(raw, exclude=(), limit: int = 5) -> list[str]:
+    """Model-written options that pass the rules; may be empty."""
+    banned = {str(x).strip().lower() for x in exclude}
+    out: list[str] = []
+    for o in (raw or [])[:limit]:
         text = " ".join(str(o).split()).strip(' ".')
         if not text or any(ch.isdigit() for ch in text):
             continue
         if len(text.split()) > 12 or text.lower() in {x.lower() for x in out}:
             continue
+        if text.lower() in banned:
+            continue
         out.append(text[:80])
     return out
 
 
-def _options(raw, area: ProbeArea) -> list[str]:
-    """Clean model-written options, then guarantee the two escape hatches.
+def _build_options(raw, area: ProbeArea, exclude=(), follow_up: bool = False,
+                   limit: int = 4) -> tuple[list[str], bool]:
+    """Options to show, and whether they are the model's own.
 
     Any option containing a digit is dropped. A tapped option becomes the
     founder's answer in the transcript, and the report treats the transcript as
     their own words, so an option may never invent a figure for them.
-    """
-    out = _clean_options(raw)
-    if len(out) < 2:
-        out = list(FALLBACK_OPTIONS.get(area, []))
 
-    out = out[:4]
+    Anything already said in this area is dropped too, including from the written
+    fallback, so a follow-up can never offer back the answer it is following up.
+    """
+    banned = {str(x).strip().lower() for x in exclude}
+    out = _clean_options(raw, exclude, limit=max(limit, 5))
+    used_model = len(out) >= 2
+    if not used_model:
+        written = (FOLLOWUP_FALLBACK_OPTIONS.get(area) if follow_up else None) \
+            or FALLBACK_OPTIONS.get(area, [])
+        out = [o for o in written if o.lower() not in banned]
+
+    out = out[:limit]
     if not any(o.lower().startswith("i have not") or "not decided" in o.lower()
                or "nothing yet" in o.lower() for o in out):
         out.append(CONCEDE)
     out.append(FREEFORM)
-    return out
+    return out, used_model
 
 
-def _multi(raw_flag, raw_options, area: ProbeArea, options: list[str]) -> bool:
+def _options(raw, area: ProbeArea) -> list[str]:
+    """Clean model-written options, then guarantee the two escape hatches."""
+    return _build_options(raw, area)[0]
+
+
+def _multi(raw_flag, raw_options, area: ProbeArea, options: list[str],
+           used_model: Optional[bool] = None) -> bool:
     """Whether the client should let the founder tap more than one option.
 
     The model's flag is trusted only for the model's own options. When we fell
@@ -257,7 +317,9 @@ def _multi(raw_flag, raw_options, area: ProbeArea, options: list[str]) -> bool:
     real = [o for o in options if o not in (CONCEDE, FREEFORM)]
     if len(real) < 2:
         return False
-    if len(_clean_options(raw_options)) < 2:
+    if used_model is None:
+        used_model = len(_clean_options(raw_options)) >= 2
+    if not used_model:
         return area in FALLBACK_MULTI
     return raw_flag is True or str(raw_flag).strip().lower() == "true"
 
@@ -285,7 +347,20 @@ async def ask(
     known: str = "",
     established: str = "",
     remembered: str = "",
-) -> str:
+) -> Ask:
+    already = chosen(transcript, area)
+    # The first question about the problem, with nothing said about it yet. This is
+    # where people stall: describing the problem from a blank box is the hardest
+    # thing in the interview. We already know what the product is and who it is
+    # for, so offer the problems it could plausibly be solving and let them pick or
+    # correct. They are hypotheses for the founder to choose, not claims: picking
+    # one is the founder saying it, and the evidence for it is asked next.
+    problem_first = (
+        area is ProbeArea.PROBLEM_EVIDENCE and not is_follow_up and not gap_fill
+        and not deepen and not already and not known.startswith("last time:")
+    )
+    limit = 5 if problem_first else 4
+
     # A gap fill needs a fresh angle, so never reuse the earlier follow-up wording.
     # The evaluator's suggestion is used only if it is a real question — otherwise
     # we fall through and write one properly.
@@ -361,6 +436,21 @@ async def ask(
             "sequence of events. Do not re-ask what they already answered, and do not imply "
             "their first answer was inadequate."
         )
+    elif problem_first:
+        mode = (
+            "This is the first question about the PROBLEM. Ask which problem they are solving: "
+            "only the problem, not the evidence for it (that is asked next). Invite them to pick "
+            "the closest options or describe it in their own words.\n"
+            "The options matter most here. Write 4 or 5 DIFFERENT problem statements this product "
+            "could plausibly be solving, worked out from the one-liner, customer and industry "
+            "above. Each names a pain the CUSTOMER has, in plain words, not a feature of the "
+            "product.\n"
+            "  Good: \"Student founders freeze when judges ask hard questions\"\n"
+            "  Bad: \"An AI that gives pitch feedback\" (that is the solution, not the problem)\n"
+            "Make them genuinely different pains, or the same pain for different reasons, so "
+            "that choosing one tells you something. Under 12 words each. No numbers. Set multi "
+            "to true: more than one can be true."
+        )
     elif known:
         # We already know something here. Ask the sharper version.
         mode = (
@@ -371,6 +461,13 @@ async def ask(
         )
     else:
         mode = f"Ask a new question about: {AREA_INTENT[area]}."
+
+    if already:
+        mode += (
+            "\n\nThey have ALREADY chosen or said these in this area. Never offer any of them "
+            "again as an option; offer what would go one level deeper instead:\n"
+            + "\n".join(f"- {a}" for a in already[:8])
+        )
 
     system = (
         f"You are interviewing a founder about their startup. Your manner: {cfg['voice']}\n\n"
@@ -421,16 +518,24 @@ RECENT EXCHANGE:
 
 {mode}"""
 
+    follow_up = is_follow_up or gap_fill
     try:
-        data = await complete_json(prompt, system=system, max_tokens=400, temperature=0.6) or {}
+        data = await complete_json(prompt, system=system, max_tokens=600, temperature=0.6) or {}
+        if not data:
+            log.warning("questioner got no usable JSON for %s; using written options", area)
         # The evaluator's follow-up wording wins over anything the model rewrote.
         question = fixed or _clean(str(data.get("question", ""))) or FALLBACK[area]
         raw_options = data.get("options")
-        options = _options(raw_options, area)
-        return Ask(question, options, _multi(data.get("multi"), raw_options, area, options))
+        options, used_model = _build_options(raw_options, area, already, follow_up, limit)
+        # The problem-statement hint only fits when the problem statements came
+        # through; on the written fallback the question is the two-part one.
+        return Ask(question, options,
+                   _multi(data.get("multi"), raw_options, area, options, used_model),
+                   PROBLEM_FIRST_HINT if (problem_first and used_model) else "")
     except NoAPIKey:
         raise  # misconfiguration must surface, not hide behind a canned question
     except Exception as e:
         log.warning("questioner failed, using fallback for %s: %s", area, e)
-        options = _options(None, area)
-        return Ask(fixed or FALLBACK[area], options, _multi(None, None, area, options))
+        options, _ = _build_options(None, area, already, follow_up, limit)
+        return Ask(fixed or FALLBACK[area], options,
+                   _multi(None, None, area, options, False))

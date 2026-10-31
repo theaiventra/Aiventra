@@ -118,6 +118,9 @@ export const api = {
     /** Consecutive requests to explain this question, so the backend can stop
         explaining and reword instead. */
     helpCount?: number;
+    /** True when the answer is only tapped options, nothing typed. After one
+        follow-up the backend moves on rather than asking a third time. */
+    tapped?: boolean;
     /** The memory briefing, carried by the client because the server is stateless. */
     remembered?: string;
   }) {

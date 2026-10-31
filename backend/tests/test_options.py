@@ -11,8 +11,9 @@ import asyncio
 import pytest
 
 from app import questioner
-from app.questioner import (CONCEDE, FALLBACK_MULTI, FALLBACK_OPTIONS, FREEFORM,
-                            _multi, _options, ask)
+from app.questioner import (CONCEDE, FALLBACK_MULTI, FALLBACK_OPTIONS,
+                            FOLLOWUP_FALLBACK_OPTIONS, FREEFORM, _multi, _options,
+                            ask, chosen)
 from app.models import ProbeArea, StartupProfile, Turn
 
 AREA = ProbeArea.TRACTION
@@ -165,8 +166,8 @@ def test_follow_up_options_still_obey_the_no_figures_rule(monkeypatch):
     })
     out = _follow_up()
     assert all(not any(ch.isdigit() for ch in o) for o in out.options)
-    # Two of three were dropped, so the written options take over — still usable.
-    for written in FALLBACK_OPTIONS[ProbeArea.PROBLEM_EVIDENCE]:
+    # Two of three were dropped, so the written FOLLOW-UP options take over.
+    for written in FOLLOWUP_FALLBACK_OPTIONS[ProbeArea.PROBLEM_EVIDENCE]:
         assert written in out.options
 
 
@@ -184,6 +185,127 @@ def test_a_follow_up_with_no_usable_suggestion_falls_through_to_the_model(monkey
     out = _follow_up(suggested="Be specific.")  # a fragment, not a question
     assert "word for word" not in seen["prompt"]
     assert out.question.startswith("Which students")
+
+
+# ---------- never offer back what they just said ----------
+#
+# The bug: a founder tapped "I have this problem myself; I have spoken to people
+# who have it", was asked for specifics, and was shown those same two options
+# again. Tapping them again produced a third identical question.
+
+TAPPED = "I have this problem myself; I have spoken to people who have it"
+
+
+def _after_tap(answer=TAPPED, area=ProbeArea.PROBLEM_EVIDENCE):
+    transcript = [Turn(area=area, question="What problem are you solving?",
+                       answer=answer, verdict="vague")]
+    return asyncio.run(ask(PROFILE, "seed_vc", area, True, transcript,
+                           suggested_followup=FOLLOW_UP_Q, missing="who, and what they said"))
+
+
+def test_chosen_recovers_each_tapped_option():
+    t = [Turn(area=ProbeArea.PROBLEM_EVIDENCE, question="q", answer=TAPPED),
+         Turn(area=ProbeArea.TEAM, question="q", answer="Just me")]
+    assert chosen(t, ProbeArea.PROBLEM_EVIDENCE) == [
+        "I have this problem myself", "I have spoken to people who have it"]
+    assert chosen(t, ProbeArea.TEAM) == ["Just me"]
+
+
+def test_the_model_cannot_offer_back_what_was_just_chosen(monkeypatch):
+    _stub(monkeypatch, {"question": FOLLOW_UP_Q, "multi": True, "options": [
+        "I have this problem myself", "I have spoken to people who have it",
+        "I ran proper interviews", "I watched it happen but did not ask"]})
+    out = _after_tap()
+    assert "I have this problem myself" not in out.options
+    assert "I have spoken to people who have it" not in out.options
+    assert "I ran proper interviews" in out.options
+
+
+def test_the_written_fallback_cannot_offer_it_back_either(monkeypatch):
+    _stub(monkeypatch, RuntimeError("provider down"))
+    out = _after_tap(answer="I have spoken to a few people informally")
+    assert "I have spoken to a few people informally" not in out.options
+    assert "I ran proper interviews with people who have it" in out.options
+
+
+def test_a_problem_follow_up_falls_back_to_evidence_options_not_the_same_ones(monkeypatch):
+    _stub(monkeypatch, RuntimeError("provider down"))
+    out = _after_tap()
+    first = set(FALLBACK_OPTIONS[ProbeArea.PROBLEM_EVIDENCE])
+    assert not first & set(out.options), "the follow-up must not repeat the first question's options"
+    assert out.multi is True
+
+
+def test_the_model_is_told_what_was_already_chosen(monkeypatch):
+    seen = _stub(monkeypatch, {"question": FOLLOW_UP_Q, "options": ["A thing", "Another"]})
+    _after_tap()
+    assert "ALREADY chosen" in seen["prompt"]
+    assert "I have this problem myself" in seen["prompt"]
+
+
+# ---------- the first problem question predicts the problem ----------
+#
+# Describing the problem from a blank box is where people stall. We know the
+# product and the customer from onboarding, so offer the problems it could be
+# solving and let the founder pick or correct.
+
+PROBLEMS = [
+    "Student founders freeze when judges ask hard questions",
+    "Founders do not know what investors will ask",
+    "There is nobody to practise a pitch with",
+    "Feedback from friends is too polite to be useful",
+    "Pitch decks are rewritten the night before demo day",
+]
+
+
+def _first_problem(monkeypatch, payload=None):
+    seen = _stub(monkeypatch, payload or {
+        "question": "Which of these is closest to the problem PitchPilot solves for student founders?",
+        "options": PROBLEMS, "multi": True})
+    out = asyncio.run(ask(PROFILE, "seed_vc", ProbeArea.PROBLEM_EVIDENCE, False, []))
+    return out, seen
+
+
+def test_the_first_problem_question_asks_the_model_for_problem_statements(monkeypatch):
+    _, seen = _first_problem(monkeypatch)
+    assert "first question about the PROBLEM" in seen["prompt"]
+    assert "not a feature of the" in seen["prompt"]
+    # It is worked out from what onboarding told us.
+    assert PROFILE.oneLiner in seen["prompt"]
+    assert PROFILE.targetCustomer in seen["prompt"]
+
+
+def test_it_shows_up_to_five_problem_statements_plus_the_escape_hatches(monkeypatch):
+    out, _ = _first_problem(monkeypatch)
+    real = [o for o in out.options if o not in (CONCEDE, FREEFORM)]
+    assert real == PROBLEMS
+    assert out.options[-1] == FREEFORM, "typing your own is always there"
+    assert out.multi is True
+
+
+def test_problem_statements_still_cannot_carry_numbers(monkeypatch):
+    out, _ = _first_problem(monkeypatch, {
+        "question": "Which of these is closest?", "multi": True,
+        "options": ["Founders lose 3 hours a week rehearsing", *PROBLEMS[:3]]})
+    assert all(not any(ch.isdigit() for ch in o) for o in out.options)
+
+
+def test_the_hint_matches_a_problem_statement_question(monkeypatch):
+    out, _ = _first_problem(monkeypatch)
+    assert out.hint == questioner.PROBLEM_FIRST_HINT
+    # On the written fallback the question is the two-part one, so no override.
+    _stub(monkeypatch, RuntimeError("down"))
+    out = asyncio.run(ask(PROFILE, "seed_vc", ProbeArea.PROBLEM_EVIDENCE, False, []))
+    assert out.hint == ""
+
+
+def test_the_problem_statement_mode_is_only_for_the_first_ask(monkeypatch):
+    seen = _stub(monkeypatch, {"question": FOLLOW_UP_Q, "options": ["A", "B"]})
+    _after_tap()
+    assert "first question about the PROBLEM" not in seen["prompt"]
+    seen = _stub(monkeypatch, {"question": "Who decides to pay for this?", "options": ["A", "B"]})
+    asyncio.run(ask(PROFILE, "seed_vc", ProbeArea.PRICING, False, []))
+    assert "first question about the PROBLEM" not in seen["prompt"]
 
 
 # ---------- multi-select ----------

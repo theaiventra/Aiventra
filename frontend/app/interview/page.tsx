@@ -140,12 +140,16 @@ export default function Interview() {
     setPicked((p) => (p.includes(o) ? p.filter((x) => x !== o) : [...p, o]));
   }
 
-  async function send(override?: string) {
+  /** `tapped` is true when the answer is only options, nothing typed or spoken.
+      Voice also calls send() with an override, so it cannot be inferred from that. */
+  async function send(override?: string, tapped = false) {
     // With no override, the answer is everything tapped plus anything typed —
     // in the order the founder chose them, so the transcript reads as their words.
+    const typed = draft.trim();
     const text = (override !== undefined
       ? override
-      : [...picked, draft.trim()].filter(Boolean).join(JOIN)).trim();
+      : [...picked, typed].filter(Boolean).join(JOIN)).trim();
+    const onlyTapped = tapped || (override === undefined && picked.length > 0 && !typed);
     if (!text || thinking || done || !profile) return;
     setDraft(""); setPicked([]); setError(null);
     setMessages((m) => [...m, { id: `f${transcript.length}`, role: "founder", text }]);
@@ -153,7 +157,7 @@ export default function Interview() {
     try {
       const res = await api.submitAnswer({
         profile, depth, checklist, transcript, answer: text, helpCount,
-        remembered: briefing,
+        tapped: onlyTapped, remembered: briefing,
       });
 
       // They asked us to explain. Show the reply, leave the question standing:
@@ -344,7 +348,7 @@ export default function Interview() {
                           if (!m.multiSelect || o === CONCEDE) {
                             return (
                               <button key={o} type="button" disabled={thinking}
-                                onClick={() => void send(o)}
+                                onClick={() => void send(o, true)}
                                 className="rounded-full border border-ink-300 px-3.5 py-1.5 text-sm text-ink-700 transition-colors hover:border-ink-900 hover:bg-ink-900 hover:text-white disabled:opacity-40 dark:border-ink-700 dark:text-ink-300 dark:hover:border-ink-100 dark:hover:bg-ink-100 dark:hover:text-ink-900">
                                 {o}
                               </button>

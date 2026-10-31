@@ -327,6 +327,14 @@ class TurnRequest(BaseModel):
     wording is the problem.
     """
     helpCount: int = 0
+    """True when the answer is only tapped options, with nothing typed.
+
+    Options are category-level by design, so a tapped answer can never carry the
+    specifics a follow-up asks for. Pressing again just re-asks a question the
+    founder has already told us they cannot answer in more detail, so after one
+    follow-up a tapped answer moves the interview on.
+    """
+    tapped: bool = False
     """The memory briefing, passed back by the client each turn.
 
     The server holds no session state, so the client carries this the same way it
