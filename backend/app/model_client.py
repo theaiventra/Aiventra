@@ -64,6 +64,34 @@ async def _anthropic(model: str, system: str, prompt: str, max_tokens: int, temp
     return text
 
 
+# Thinking models count their reasoning against maxOutputTokens, and one that runs
+# out mid-thought returns cut-off or empty output. The budgets in this codebase
+# were sized for the ANSWER only, so the main model kept truncating its JSON: every
+# question and report fell back to written text while plain-text replies worked.
+# The headroom is room for the thinking; the caller's number stays the answer size.
+THINKING_HEADROOM = 2048
+
+
+def _gemini_text(data: dict, model: str) -> str:
+    """The answer text from a Gemini response, or _Retryable if it is unusable.
+
+    A response stopped by MAX_TOKENS is unusable even when it has some text: for
+    JSON it is half an object, and for prose it ends mid-sentence in front of a
+    founder. Raising sends the call to the next model instead of passing on junk.
+    """
+    cand = (data.get("candidates") or [{}])[0]
+    reason = cand.get("finishReason", "unknown")
+    if reason == "MAX_TOKENS":
+        raise _Retryable(f"gemini {model} ran out of output budget (finishReason=MAX_TOKENS)")
+    try:
+        text = "".join(p.get("text", "") for p in cand["content"]["parts"]).strip()
+    except (KeyError, IndexError, TypeError):
+        raise _Retryable(f"gemini {model} returned no content (finishReason={reason})")
+    if not text:
+        raise _Retryable(f"gemini {model} returned empty text (finishReason={reason})")
+    return text
+
+
 async def _gemini(model: str, system: str, prompt: str, max_tokens: int, temperature: float) -> str:
     s = get_settings()
     if not s.gemini_key:
@@ -76,25 +104,16 @@ async def _gemini(model: str, system: str, prompt: str, max_tokens: int, tempera
             json={
                 "systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                "generationConfig": {"maxOutputTokens": max_tokens, "temperature": temperature},
+                "generationConfig": {
+                    "maxOutputTokens": max_tokens + THINKING_HEADROOM,
+                    "temperature": temperature,
+                },
             },
         )
     if r.status_code in (400, 401, 403, 404, 429, 500, 502, 503):
         raise _Retryable(f"gemini {model} -> {r.status_code}: {r.text[:200]}")
     r.raise_for_status()
-    data = r.json()
-    # finishReason says WHY nothing came back: MAX_TOKENS (the budget ran out,
-    # often on thinking), SAFETY, or a model that is being retired. Without it
-    # the log only says "empty", which is how a dead chain went unnoticed.
-    cand = (data.get("candidates") or [{}])[0]
-    reason = cand.get("finishReason", "unknown")
-    try:
-        text = "".join(p.get("text", "") for p in cand["content"]["parts"]).strip()
-    except (KeyError, IndexError, TypeError):
-        raise _Retryable(f"gemini {model} returned no content (finishReason={reason})")
-    if not text:
-        raise _Retryable(f"gemini {model} returned empty text (finishReason={reason})")
-    return text
+    return _gemini_text(r.json(), model)
 
 
 async def complete(
@@ -182,7 +201,25 @@ async def complete_json(
     try:
         raw2 = await complete(repair, system="You output only valid JSON.", chain=chain,
                               max_tokens=max_tokens, temperature=0.0)
-        return extract_json(raw2)
+        fixed = extract_json(raw2)
+        if fixed is not None:
+            return fixed
     except Exception as e:
         log.warning("repair call failed: %s", e)
+
+    # The requested chain answered, twice, with nothing readable. That is not an
+    # exception, so complete() never reached the other chain on its own. Ask the
+    # other chain's models once before the caller falls back to written text.
+    s = get_settings()
+    primary = list(chain or s.model_chain)
+    backup = [m for m in (*s.model_chain, *s.evaluator_chain) if m not in primary]
+    if not backup:
+        return None
+    log.error("no readable JSON from %s; asking backups %s", ",".join(primary), ",".join(backup))
+    try:
+        raw3 = await complete(prompt, system=system, chain=backup,
+                              max_tokens=max_tokens, temperature=temperature)
+        return extract_json(raw3)
+    except Exception as e:
+        log.warning("backup chain failed too: %s", e)
         return None

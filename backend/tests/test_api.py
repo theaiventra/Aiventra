@@ -357,6 +357,67 @@ def test_a_dead_main_chain_falls_back_to_the_evaluators_models(monkeypatch):
     assert tried == ["retired-model", "working-model"]
 
 
+def test_output_cut_off_by_the_token_limit_is_treated_as_a_failure():
+    """Thinking models spend output budget on reasoning. A MAX_TOKENS stop with
+    half a JSON object was passed on as if it were an answer, so the backup model
+    was never tried and every question and report fell back to written text."""
+    from app.model_client import _Retryable, _gemini_text
+    cut = {"candidates": [{"finishReason": "MAX_TOKENS",
+                           "content": {"parts": [{"text": '{"question": "Which of'}]}}]}
+    with pytest.raises(_Retryable):
+        _gemini_text(cut, "gemini-flash-latest")
+    ok = {"candidates": [{"finishReason": "STOP",
+                          "content": {"parts": [{"text": '{"ok": true}'}]}}]}
+    assert _gemini_text(ok, "m") == '{"ok": true}'
+
+
+def test_gemini_gets_room_to_think_beyond_the_answer_budget(monkeypatch):
+    import asyncio
+    from app import model_client
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "gemini_key", "test")
+    sent = {}
+
+    class FakeResponse:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self):
+            return {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": "hi"}]}}]}
+
+    class FakeClient:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, **kw):
+            sent.update(kw["json"]["generationConfig"])
+            return FakeResponse()
+
+    monkeypatch.setattr(model_client.httpx, "AsyncClient", FakeClient)
+    asyncio.run(model_client._gemini("m", "", "p", 400, 0.3))
+    assert sent["maxOutputTokens"] == 400 + model_client.THINKING_HEADROOM
+
+
+def test_unreadable_json_from_the_main_chain_is_retried_on_the_backup(monkeypatch):
+    """No exception, just unparseable text twice: the backup must still be asked."""
+    import asyncio
+    from app import model_client
+    from app.config import get_settings
+    s = get_settings()
+    monkeypatch.setattr(s, "gemini_key", "test")
+    monkeypatch.setattr(s, "model_chain", ["gemini:thinker"])
+    monkeypatch.setattr(s, "evaluator_chain", ["gemini:lite"])
+    calls = []
+
+    async def fake_gemini(model, system, prompt, max_tokens, temperature):
+        calls.append(model)
+        return "not json at all" if model == "thinker" else '{"question": "ok?"}'
+    monkeypatch.setattr(model_client, "_gemini", fake_gemini)
+
+    out = asyncio.run(model_client.complete_json("hi"))
+    assert out == {"question": "ok?"}
+    assert calls == ["thinker", "thinker", "lite"], "first try, repair, then the backup"
+
+
 def test_solid_answer_advances_to_a_new_area():
     start = client.post("/api/interview/start", json={"profile": PROFILE}).json()
     transcript = [{"area": start["reply"]["area"], "question": start["reply"]["text"]}]
