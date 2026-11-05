@@ -1,4 +1,5 @@
 import logging
+import os
 import time
 from collections import defaultdict, deque
 
@@ -13,6 +14,7 @@ from fastapi.responses import JSONResponse, Response
 from . import analyst, db, engine, evaluator, explain, glossary, investor, memory, pdf, pitch, questioner
 from .config import get_settings
 from .auth import Principal, optional_user, require_user
+from . import model_client
 from .model_client import AllModelsFailed, NoAPIKey
 from .models import (
     AREA_HINTS, AREA_LABELS, ARCHETYPES, InvestorRequest, Message, PitchDebrief, QuickReport,
@@ -96,6 +98,12 @@ async def health():
         # Model NAMES only, never keys. A dead model name here meant every
         # question and report ran on fallback text for weeks while /health said ok.
         "chains": {"main": settings.model_chain, "evaluator": settings.evaluator_chain},
+        # Which commit is actually running. "Pushed" is not "deployed": a failed
+        # Render build keeps serving the old code with no sign of it here.
+        "commit": os.getenv("RENDER_GIT_COMMIT", "")[:7] or None,
+        # Reason codes for the last few model failures, newest last. No keys, no
+        # founder text — see model_client._note.
+        "recentModelFailures": list(model_client.RECENT_FAILURES)[-8:],
     }
 
 

@@ -418,6 +418,44 @@ def test_unreadable_json_from_the_main_chain_is_retried_on_the_backup(monkeypatc
     assert calls == ["thinker", "thinker", "lite"], "first try, repair, then the backup"
 
 
+def test_health_reports_the_running_commit_and_recent_model_failures(monkeypatch):
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "0b42336dede8cfcbee3fc6419e72cc7c3fb5801c")
+    body = client.get("/health").json()
+    assert body["commit"] == "0b42336"
+    assert isinstance(body["recentModelFailures"], list)
+
+
+def test_a_failed_model_call_is_recorded_without_keys_or_founder_text(monkeypatch):
+    """/health is public. It may say WHY a model failed; it must never show a key
+    or anything a founder said."""
+    import asyncio
+    from app import model_client
+    from app.config import get_settings
+    s = get_settings()
+    monkeypatch.setattr(s, "gemini_key", "AIzaSySECRETSECRETSECRET")
+    monkeypatch.setattr(s, "model_chain", ["gemini:dead"])
+    monkeypatch.setattr(s, "evaluator_chain", ["gemini:alive"])
+    model_client.RECENT_FAILURES.clear()
+    founder_secret = "Our secret customer is Acme Hospital"
+
+    async def fake_gemini(model, system, prompt, max_tokens, temperature):
+        if model == "dead":
+            body = ('{"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", '
+                    '"message": "Quota exceeded. key=AIzaSySECRETSECRETSECRET"}}')
+            raise model_client._Retryable("gemini dead -> 429", model_client._http_why(429, body))
+        return '{"summary": "' + founder_secret + '"'   # cut off: not valid JSON
+    monkeypatch.setattr(model_client, "_gemini", fake_gemini)
+
+    asyncio.run(model_client.complete_json("tell me about " + founder_secret))
+    recorded = " ".join(f["why"] for f in model_client.RECENT_FAILURES)
+    assert "429 RESOURCE_EXHAUSTED" in recorded and "Quota exceeded" in recorded
+    assert "unreadable JSON" in recorded
+    assert "AIzaSySECRET" not in recorded and "SECRETSECRET" not in recorded
+    assert "Acme" not in recorded
+    health = client.get("/health").json()
+    assert "Acme" not in str(health) and "SECRETSECRET" not in str(health)
+
+
 def test_solid_answer_advances_to_a_new_area():
     start = client.post("/api/interview/start", json={"profile": PROFILE}).json()
     transcript = [{"area": start["reply"]["area"], "question": start["reply"]["text"]}]

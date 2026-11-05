@@ -310,18 +310,62 @@ def test_the_problem_statement_mode_is_only_for_the_first_ask(monkeypatch):
 
 # ---------- multi-select ----------
 
-def test_multi_comes_from_the_model_when_its_options_are_used(monkeypatch):
-    _stub(monkeypatch, {"question": FOLLOW_UP_Q,
-                        "options": ["I spoke to people", "I watched it happen"], "multi": True})
-    assert _follow_up().multi is True
-    _stub(monkeypatch, {"question": FOLLOW_UP_Q,
+TEAM_Q = "Who is building this with you at the moment, and which skills are you missing?"
+
+
+def test_on_ladder_topics_multi_comes_from_the_model(monkeypatch):
+    _stub(monkeypatch, {"question": TEAM_Q,
                         "options": ["Just me", "Me and a co-founder"], "multi": False})
-    assert _follow_up().multi is False
+    assert _follow_up(TEAM_Q, ProbeArea.TEAM).multi is False
+    _stub(monkeypatch, {"question": TEAM_Q,
+                        "options": ["I need a designer", "I need a salesperson"], "multi": True})
+    assert _follow_up(TEAM_Q, ProbeArea.TEAM).multi is True
 
 
-def test_multi_defaults_to_false_when_the_model_says_nothing(monkeypatch):
-    _stub(monkeypatch, {"question": FOLLOW_UP_Q, "options": ["A thing", "Another thing"]})
-    assert _follow_up().multi is False
+def test_on_ladder_topics_multi_defaults_to_false_when_the_model_says_nothing(monkeypatch):
+    _stub(monkeypatch, {"question": TEAM_Q, "options": ["A thing", "Another thing"]})
+    assert _follow_up(TEAM_Q, ProbeArea.TEAM).multi is False
+
+
+CUSTOMER_Q = ("Within that group of pre-seed founders, do you picture helping first-time "
+              "solo founders, technical teams transitioning to business, or serial entrepreneurs?")
+
+
+def test_a_customer_question_always_allows_several_even_if_the_model_says_no(monkeypatch):
+    """The live case: the model read 'A, B, or C?' as pick-one, but a founder can
+    serve more than one of those groups."""
+    _stub(monkeypatch, {"question": CUSTOMER_Q, "multi": False, "options": [
+        "First-time solo founders", "Technical founders without sales experience",
+        "Founders raising their very first institutional round"]})
+    out = asyncio.run(ask(PROFILE, "seed_vc", ProbeArea.CUSTOMER_SPECIFICITY, False, []))
+    assert out.multi is True
+
+
+@pytest.mark.parametrize("area", sorted(questioner.MULTI_AREAS, key=lambda a: a.value))
+def test_every_list_like_topic_allows_several_and_says_so_to_the_model(monkeypatch, area):
+    seen = _stub(monkeypatch, {"question": "Which of these fit? Pick any that apply.",
+                               "options": ["One kind", "Another kind", "A third kind"],
+                               "multi": False})
+    out = asyncio.run(ask(PROFILE, "seed_vc", area, False, []))
+    assert out.multi is True
+    assert "can all be true together" in seen["prompt"]
+
+
+@pytest.mark.parametrize("area", [ProbeArea.PRODUCT_STATE, ProbeArea.TEAM,
+                                  ProbeArea.TRACTION, ProbeArea.EXECUTION])
+def test_ladder_topics_are_not_told_to_write_combinable_options(monkeypatch, area):
+    seen = _stub(monkeypatch, {"question": "How far along is it?",
+                               "options": ["Working", "Prototype"], "multi": False})
+    out = asyncio.run(ask(PROFILE, "seed_vc", area, False, []))
+    assert out.multi is False
+    assert "can all be true together" not in seen["prompt"]
+
+
+def test_written_customer_options_stay_single_because_they_are_a_ladder(monkeypatch):
+    # "One narrow group" and "Anyone with this problem" contradict each other.
+    _stub(monkeypatch, RuntimeError("provider down"))
+    out = asyncio.run(ask(PROFILE, "seed_vc", ProbeArea.CUSTOMER_SPECIFICITY, False, []))
+    assert out.multi is False
 
 
 def test_written_options_decide_multi_when_the_models_were_dropped():

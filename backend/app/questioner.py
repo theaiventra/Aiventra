@@ -221,16 +221,39 @@ FOLLOWUP_FALLBACK_OPTIONS: dict[ProbeArea, list[str]] = {
     ],
 }
 
-# Areas whose written options can all be true at once — a founder may have the
-# problem themselves AND have spoken to people, reach customers on campus AND
-# through partnerships. Everything else is a set of alternatives.
+# Topics whose answers are naturally a list: problems, customer groups, reasons,
+# alternatives, channels, advantages, background, ambitions, ways of sizing a
+# market. One founder can truthfully pick several, so these questions ALWAYS allow
+# more than one, and the model is told to write options that combine. Left to the
+# model, it read "first-time founders, technical teams, OR serial entrepreneurs?"
+# as pick-one, when a founder can serve more than one of them.
+MULTI_AREAS: frozenset[ProbeArea] = frozenset({
+    ProbeArea.PROBLEM_EVIDENCE,
+    ProbeArea.CUSTOMER_SPECIFICITY,
+    ProbeArea.WHY_NOW,
+    ProbeArea.FREE_SUBSTITUTE,
+    ProbeArea.MARKET_SIZE,
+    ProbeArea.GTM,
+    ProbeArea.MOAT,
+    ProbeArea.FOUNDER_FIT,
+    ProbeArea.LONG_TERM_VISION,
+})
+# Everything else (how much is built, team size, traction, shipping pace, pricing
+# and business model) is usually a ladder where one answer rules out the rest, so
+# there the model decides question by question.
+
+# Areas whose WRITTEN fallback options can all be true at once. Narrower than
+# MULTI_AREAS: the written customer options are a ladder ("one narrow group" vs
+# "anyone"), so ticking two would contradict itself.
 FALLBACK_MULTI: frozenset[ProbeArea] = frozenset({
     ProbeArea.PROBLEM_EVIDENCE,
     ProbeArea.WHY_NOW,
     ProbeArea.FREE_SUBSTITUTE,
+    ProbeArea.MARKET_SIZE,
     ProbeArea.GTM,
     ProbeArea.MOAT,
     ProbeArea.FOUNDER_FIT,
+    ProbeArea.LONG_TERM_VISION,
 })
 
 # Always offered, whatever the model produces. The first keeps an honest gap
@@ -321,6 +344,10 @@ def _multi(raw_flag, raw_options, area: ProbeArea, options: list[str],
         used_model = len(_clean_options(raw_options)) >= 2
     if not used_model:
         return area in FALLBACK_MULTI
+    # On list-like topics the model was told to write combinable options, so a
+    # "false" from it is overruled rather than trusted.
+    if area in MULTI_AREAS:
+        return True
     return raw_flag is True or str(raw_flag).strip().lower() == "true"
 
 
@@ -461,6 +488,19 @@ async def ask(
         )
     else:
         mode = f"Ask a new question about: {AREA_INTENT[area]}."
+
+    if area in MULTI_AREAS:
+        mode += (
+            "\n\nOn this topic one founder can truthfully give several answers at once, and they "
+            "will be able to tick more than one option. So:\n"
+            "- Write options that can all be true together: different groups, reasons, channels "
+            "or kinds of evidence. Never a ladder or an either/or set such as \"mostly X\" / "
+            "\"mostly Y\" / \"an even mix\".\n"
+            "- Unless the question was already written for you above, phrase it so picking "
+            "several makes sense: \"Which of these…\", \"Who "
+            "among…\", ending with something like \"pick any that fit\". Not \"Is it A, B, or C?\".\n"
+            "- Set multi to true."
+        )
 
     if already:
         mode += (

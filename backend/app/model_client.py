@@ -9,6 +9,8 @@ import asyncio
 import json
 import logging
 import re
+from collections import deque
+from datetime import datetime, timezone
 from typing import Optional
 
 import httpx
@@ -30,7 +32,41 @@ class NoAPIKey(RuntimeError):
 
 
 class _Retryable(Exception):
-    """Provider failed in a way that means: try the next model."""
+    """Provider failed in a way that means: try the next model.
+
+    `why` is a short, safe reason code for /health: a status, a finishReason, or
+    the provider's own error status and message. Never a key, never a prompt.
+    """
+    def __init__(self, msg: str, why: str = ""):
+        super().__init__(msg)
+        self.why = why or msg[:80]
+
+
+# The last few model failures, for /health. Process-wide on purpose and safe to
+# be: it holds reason codes and model names only — no founder content, no keys —
+# so it cannot leak one user's data to another (engineering rule 1).
+RECENT_FAILURES: deque = deque(maxlen=12)
+_KEYLIKE = re.compile(r"(key=)[^&\s\"']+|AIza[0-9A-Za-z_\-]{10,}|sk-ant-[0-9A-Za-z_\-]+")
+
+
+def _note(model: str, why: str) -> None:
+    RECENT_FAILURES.append({
+        "at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+        "model": model,
+        "why": _KEYLIKE.sub(r"\1[hidden]", why)[:160],
+    })
+
+
+def _http_why(status: int, body: str) -> str:
+    """A provider's own error status and message, e.g. 429 RESOURCE_EXHAUSTED:
+    'Quota exceeded…'. That is what tells a dead model from an exhausted key."""
+    try:
+        err = json.loads(body).get("error", {})
+        if isinstance(err, dict):
+            return f"http {status} {err.get('status') or err.get('type') or ''}: {str(err.get('message', ''))[:110]}"
+    except Exception:
+        pass
+    return f"http {status}"
 
 
 async def _anthropic(model: str, system: str, prompt: str, max_tokens: int, temperature: float) -> str:
@@ -54,7 +90,8 @@ async def _anthropic(model: str, system: str, prompt: str, max_tokens: int, temp
             },
         )
     if r.status_code in (400, 401, 403, 404, 429, 500, 502, 503, 529):
-        raise _Retryable(f"anthropic {model} -> {r.status_code}: {r.text[:200]}")
+        raise _Retryable(f"anthropic {model} -> {r.status_code}: {r.text[:200]}",
+                         _http_why(r.status_code, r.text))
     r.raise_for_status()
     data = r.json()
     parts = [b.get("text", "") for b in data.get("content", []) if b.get("type") == "text"]
@@ -82,13 +119,16 @@ def _gemini_text(data: dict, model: str) -> str:
     cand = (data.get("candidates") or [{}])[0]
     reason = cand.get("finishReason", "unknown")
     if reason == "MAX_TOKENS":
-        raise _Retryable(f"gemini {model} ran out of output budget (finishReason=MAX_TOKENS)")
+        raise _Retryable(f"gemini {model} ran out of output budget (finishReason=MAX_TOKENS)",
+                         "finishReason MAX_TOKENS (output budget used up, often by thinking)")
     try:
         text = "".join(p.get("text", "") for p in cand["content"]["parts"]).strip()
     except (KeyError, IndexError, TypeError):
-        raise _Retryable(f"gemini {model} returned no content (finishReason={reason})")
+        raise _Retryable(f"gemini {model} returned no content (finishReason={reason})",
+                         f"no content, finishReason {reason}")
     if not text:
-        raise _Retryable(f"gemini {model} returned empty text (finishReason={reason})")
+        raise _Retryable(f"gemini {model} returned empty text (finishReason={reason})",
+                         f"empty text, finishReason {reason}")
     return text
 
 
@@ -111,7 +151,8 @@ async def _gemini(model: str, system: str, prompt: str, max_tokens: int, tempera
             },
         )
     if r.status_code in (400, 401, 403, 404, 429, 500, 502, 503):
-        raise _Retryable(f"gemini {model} -> {r.status_code}: {r.text[:200]}")
+        raise _Retryable(f"gemini {model} -> {r.status_code}: {r.text[:200]}",
+                         _http_why(r.status_code, r.text))
     r.raise_for_status()
     return _gemini_text(r.json(), model)
 
@@ -150,6 +191,9 @@ async def complete(
             return await fn(model, system, prompt, max_tokens, temperature)
         except (_Retryable, httpx.TimeoutException, httpx.HTTPError) as e:
             log.warning("model %s failed, falling through: %s", entry, e)
+            # httpx messages can carry the request URL (and with it the Gemini key),
+            # so only the exception's class name is kept for those.
+            _note(entry, e.why if isinstance(e, _Retryable) else type(e).__name__)
             last = e
             continue
     raise AllModelsFailed(f"every model in the chain failed. last error: {last}")
@@ -194,6 +238,11 @@ async def complete_json(
     if parsed is not None:
         return parsed
     log.warning("JSON parse failed, attempting repair")
+    _note(",".join(chain or get_settings().model_chain),
+          # Shape only. The text itself can quote a founder's answers, and /health
+          # is public, so none of it is kept.
+          f"unreadable JSON ({len(raw)} chars, starts with {{: {raw.lstrip().startswith('{')}, "
+          f"ends with }}: {raw.rstrip().endswith('}')})")
     repair = (
         "The following was supposed to be a single JSON object and is not valid. "
         "Return ONLY the corrected JSON object, no prose, no code fences.\n\n" + raw[:4000]
