@@ -26,6 +26,10 @@ from .models import (
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("aiventra")
+# httpx logs every request URL at INFO. Request lines add nothing the app's own
+# warnings do not, and a URL is exactly where a credential leaks if any provider
+# ever needs one in the query string again.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 settings = get_settings()
 app = FastAPI(title="Aiventra API", version="0.1.0")

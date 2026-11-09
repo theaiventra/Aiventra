@@ -456,6 +456,163 @@ def test_a_failed_model_call_is_recorded_without_keys_or_founder_text(monkeypatc
     assert "Acme" not in str(health) and "SECRETSECRET" not in str(health)
 
 
+def _fake_http(monkeypatch, responses, seen):
+    """Patch httpx so _gemini sees a scripted sequence of (status, body)."""
+    from app import model_client
+
+    class FakeResponse:
+        def __init__(self, status, body):
+            self.status_code, self._body = status, body
+        @property
+        def text(self): return json.dumps(self._body)
+        def json(self): return self._body
+        def raise_for_status(self): pass
+
+    class FakeClient:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, **kw):
+            seen.append({"url": url, "params": kw.get("params"), "headers": kw.get("headers", {})})
+            return FakeResponse(*responses.pop(0))
+
+    monkeypatch.setattr(model_client.httpx, "AsyncClient", FakeClient)
+
+    async def no_wait(*_): pass
+    monkeypatch.setattr(model_client.asyncio, "sleep", no_wait)
+
+
+OK_BODY = {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": "fine"}]}}]}
+
+
+def test_the_gemini_key_is_sent_in_a_header_and_never_in_the_url(monkeypatch):
+    """httpx logged every request URL, and the key was in it: it showed up in plain
+    text in the Render logs on every single call."""
+    import asyncio
+    from app import model_client
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "gemini_key", "AQ.secret-key-value-0123456789")
+    seen = []
+    _fake_http(monkeypatch, [(200, OK_BODY)], seen)
+    asyncio.run(model_client._gemini("m", "", "p", 100, 0.3))
+    assert "secret-key-value" not in seen[0]["url"]
+    assert not seen[0]["params"]
+    assert seen[0]["headers"]["x-goog-api-key"] == "AQ.secret-key-value-0123456789"
+
+
+def test_a_busy_model_is_retried_before_falling_through(monkeypatch):
+    import asyncio
+    from app import model_client
+    from app.config import get_settings
+    s = get_settings()
+    monkeypatch.setattr(s, "gemini_key", "k")
+    monkeypatch.setattr(s, "model_chain", ["gemini:m"])
+    monkeypatch.setattr(s, "evaluator_chain", [])
+    busy = {"error": {"code": 503, "status": "UNAVAILABLE", "message": "overloaded"}}
+    seen = []
+    _fake_http(monkeypatch, [(503, busy), (503, busy), (200, OK_BODY)], seen)
+    assert asyncio.run(model_client.complete("p")) == "fine"
+    assert len(seen) == 3
+
+
+def test_an_exhausted_quota_is_not_retried(monkeypatch):
+    """429 'exceeded your current quota' does not clear by waiting: move on at once."""
+    import asyncio
+    from app import model_client
+    from app.config import get_settings
+    s = get_settings()
+    monkeypatch.setattr(s, "gemini_key", "k")
+    monkeypatch.setattr(s, "model_chain", ["gemini:main"])
+    monkeypatch.setattr(s, "evaluator_chain", ["gemini:backup"])
+    quota = {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED",
+                       "message": "You exceeded your current quota"}}
+    seen = []
+    _fake_http(monkeypatch, [(429, quota), (200, OK_BODY)], seen)
+    assert asyncio.run(model_client.complete("p")) == "fine"
+    assert [x["url"].split("/models/")[1].split(":")[0] for x in seen] == ["main", "backup"]
+
+
+def test_no_more_than_the_cap_of_model_calls_run_at_once(monkeypatch):
+    """A report fans out to ~15 calls at once; the burst is what drew the 503s."""
+    import asyncio
+    from app import model_client
+    from app.config import get_settings
+    s = get_settings()
+    monkeypatch.setattr(s, "gemini_key", "k")
+    monkeypatch.setattr(s, "model_chain", ["gemini:m"])
+    in_flight, peak = 0, 0
+
+    async def slow(model, system, prompt, max_tokens, temperature):
+        nonlocal in_flight, peak
+        in_flight += 1
+        peak = max(peak, in_flight)
+        await asyncio.sleep(0.01)
+        in_flight -= 1
+        return "ok"
+    monkeypatch.setattr(model_client, "_gemini", slow)
+
+    async def burst():
+        return await asyncio.gather(*(model_client.complete(f"p{i}") for i in range(15)))
+    assert asyncio.run(burst()) == ["ok"] * 15
+    assert peak == model_client.MAX_CONCURRENT
+
+
+def test_new_style_keys_are_masked_in_failure_reasons():
+    from app import model_client
+    model_client.RECENT_FAILURES.clear()
+    model_client._note("gemini:m", "bad key AQ.Ab8RN6JKSH49WSwwyAAzEJ-vfZnEZVik in message")
+    assert "Ab8RN6" not in model_client.RECENT_FAILURES[-1]["why"]
+
+
+# ---------- Claude ----------
+
+def test_claude_requests_never_send_temperature():
+    """Sonnet 5.5 rejects temperature with a 400; sending it would fail every call."""
+    from app.model_client import _anthropic_body
+    for model in ("claude-sonnet-5-5", "claude-haiku-5-5", "claude-sonnet-4-5"):
+        assert "temperature" not in _anthropic_body(model, "s", "p", 400)
+
+
+def test_claude_5_models_get_low_effort_and_room_to_think():
+    from app.model_client import THINKING_HEADROOM, _anthropic_body
+    body = _anthropic_body("claude-sonnet-5-5", "s", "p", 400)
+    assert body["output_config"] == {"effort": "low"}
+    assert body["max_tokens"] == 400 + THINKING_HEADROOM
+    old = _anthropic_body("claude-sonnet-4-5", "s", "p", 400)
+    assert "output_config" not in old and old["max_tokens"] == 400
+
+
+def test_a_claude_answer_cut_off_at_max_tokens_is_a_failure():
+    from app.model_client import _Retryable, _anthropic_text
+    with pytest.raises(_Retryable):
+        _anthropic_text({"stop_reason": "max_tokens",
+                         "content": [{"type": "text", "text": '{"question": "Wh'}]}, "m")
+    ok = {"stop_reason": "end_turn", "content": [{"type": "thinking", "thinking": "..."},
+                                                 {"type": "text", "text": "fine"}]}
+    assert _anthropic_text(ok, "m") == "fine"
+
+
+def test_a_claude_rate_limit_is_retried_but_a_spend_cap_is_not():
+    from app.model_client import _anthropic_failure
+    rate = '{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}'
+    cap = ('{"type":"error","error":{"type":"rate_limit_error","message":"cap",'
+           '"details":{"error_code":"enforced_spend_limit_reached"}}}')
+    assert _anthropic_failure("m", 429, rate).transient is True
+    assert _anthropic_failure("m", 429, cap).transient is False
+    assert _anthropic_failure("m", 529, "{}").transient is True
+    assert _anthropic_failure("m", 400, "{}").transient is False
+
+
+def test_default_chains_use_current_claude_models():
+    """Read from the source, not by reloading the module: a reload hands other
+    modules a different settings object and breaks tests that run after it."""
+    import inspect
+    from app import config
+    src = inspect.getsource(config)
+    assert '"anthropic:claude-sonnet-5-5,anthropic:claude-haiku-5-5,gemini:gemini-flash-latest"' in src
+    assert '"anthropic:claude-haiku-5-5,gemini:gemini-flash-lite-latest"' in src
+
+
 def test_solid_answer_advances_to_a_new_area():
     start = client.post("/api/interview/start", json={"profile": PROFILE}).json()
     transcript = [{"area": start["reply"]["area"], "question": start["reply"]["text"]}]

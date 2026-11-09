@@ -8,6 +8,7 @@ has a timeout and is guarded.
 import asyncio
 import json
 import logging
+import os
 import re
 from collections import deque
 from datetime import datetime, timezone
@@ -37,16 +38,23 @@ class _Retryable(Exception):
     `why` is a short, safe reason code for /health: a status, a finishReason, or
     the provider's own error status and message. Never a key, never a prompt.
     """
-    def __init__(self, msg: str, why: str = ""):
+    def __init__(self, msg: str, why: str = "", status: int = 0):
         super().__init__(msg)
         self.why = why or msg[:80]
+        self.status = status
+        # Worth another try on the SAME model (busy, or a per-minute limit)?
+        self.transient = status in (500, 502, 503, 529)
+        # Seconds the provider asked us to wait, if it said.
+        self.wait: Optional[float] = None
 
 
 # The last few model failures, for /health. Process-wide on purpose and safe to
 # be: it holds reason codes and model names only — no founder content, no keys —
 # so it cannot leak one user's data to another (engineering rule 1).
 RECENT_FAILURES: deque = deque(maxlen=12)
-_KEYLIKE = re.compile(r"(key=)[^&\s\"']+|AIza[0-9A-Za-z_\-]{10,}|sk-ant-[0-9A-Za-z_\-]+")
+_KEYLIKE = re.compile(
+    r"(key=)[^&\s\"']+|AIza[0-9A-Za-z_\-]{10,}|AQ\.[0-9A-Za-z_\-]{20,}|sk-ant-[0-9A-Za-z_\-]+"
+)
 
 
 def _note(model: str, why: str) -> None:
@@ -69,11 +77,70 @@ def _http_why(status: int, body: str) -> str:
     return f"http {status}"
 
 
+_CLAUDE_MAJOR = re.compile(r"^claude-[a-z]+-(\d+)")
+# Thinking depth for Claude 5-generation models. "low" keeps short JSON answers
+# fast and cheap; raise it with ANTHROPIC_EFFORT if reports need more depth.
+ANTHROPIC_EFFORT = os.getenv("ANTHROPIC_EFFORT", "low")
+
+
+def _claude_5_or_later(model: str) -> bool:
+    m = _CLAUDE_MAJOR.match(model)
+    return bool(m) and int(m.group(1)) >= 5
+
+
+def _anthropic_body(model: str, system: str, prompt: str, max_tokens: int) -> dict:
+    """The request body for one Claude call.
+
+    Never sends temperature: current models (Sonnet 5.5, Haiku 5.5) reject it
+    with a 400, which would fail every call. On 5-generation models thinking is
+    on by default and counts toward max_tokens, so it is turned down and given
+    the same headroom as Gemini — the caller's number stays the answer size.
+    """
+    body = {
+        "model": model,
+        "max_tokens": max_tokens,
+        "system": system,
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    if _claude_5_or_later(model):
+        body["max_tokens"] = max_tokens + THINKING_HEADROOM
+        body["output_config"] = {"effort": ANTHROPIC_EFFORT}
+    return body
+
+
+def _anthropic_failure(model: str, status: int, text: str) -> "_Retryable":
+    """A 429 that is a per-minute rate limit clears in seconds and is worth a
+    retry; a spend-cap 429 never clears by waiting. Anthropic tells them apart
+    with error.details.error_code."""
+    transient = status in RETRY_STATUSES
+    if status == 429:
+        try:
+            details = (json.loads(text).get("error") or {}).get("details") or {}
+            transient = details.get("error_code") != "enforced_spend_limit_reached"
+        except Exception:
+            transient = True
+    e = _Retryable(f"anthropic {model} -> {status}: {text[:200]}", _http_why(status, text), status)
+    e.transient = transient
+    return e
+
+
+def _anthropic_text(data: dict, model: str) -> str:
+    if data.get("stop_reason") == "max_tokens":
+        raise _Retryable(f"anthropic {model} ran out of output budget (stop_reason=max_tokens)",
+                         "stop_reason max_tokens (output budget used up, often by thinking)")
+    parts = [b.get("text", "") for b in data.get("content", []) if b.get("type") == "text"]
+    text = "".join(parts).strip()
+    if not text:
+        raise _Retryable(f"anthropic {model} returned empty content",
+                         f"empty content, stop_reason {data.get('stop_reason')}")
+    return text
+
+
 async def _anthropic(model: str, system: str, prompt: str, max_tokens: int, temperature: float) -> str:
     s = get_settings()
     if not s.anthropic_key:
         raise _Retryable("no anthropic key")
-    async with httpx.AsyncClient(timeout=60.0) as client:
+    async with httpx.AsyncClient(timeout=90.0) as client:
         r = await client.post(
             ANTHROPIC_URL,
             headers={
@@ -81,24 +148,18 @@ async def _anthropic(model: str, system: str, prompt: str, max_tokens: int, temp
                 "anthropic-version": "2023-06-01",
                 "content-type": "application/json",
             },
-            json={
-                "model": model,
-                "max_tokens": max_tokens,
-                "temperature": temperature,
-                "system": system,
-                "messages": [{"role": "user", "content": prompt}],
-            },
+            json=_anthropic_body(model, system, prompt, max_tokens),
         )
     if r.status_code in (400, 401, 403, 404, 429, 500, 502, 503, 529):
-        raise _Retryable(f"anthropic {model} -> {r.status_code}: {r.text[:200]}",
-                         _http_why(r.status_code, r.text))
+        e = _anthropic_failure(model, r.status_code, r.text)
+        retry_after = r.headers.get("retry-after") if hasattr(r, "headers") else None
+        try:
+            e.wait = min(10.0, float(retry_after)) if retry_after else None
+        except ValueError:
+            e.wait = None
+        raise e
     r.raise_for_status()
-    data = r.json()
-    parts = [b.get("text", "") for b in data.get("content", []) if b.get("type") == "text"]
-    text = "".join(parts).strip()
-    if not text:
-        raise _Retryable(f"anthropic {model} returned empty content")
-    return text
+    return _anthropic_text(r.json(), model)
 
 
 # Thinking models count their reasoning against maxOutputTokens, and one that runs
@@ -139,8 +200,9 @@ async def _gemini(model: str, system: str, prompt: str, max_tokens: int, tempera
     async with httpx.AsyncClient(timeout=60.0) as client:
         r = await client.post(
             GEMINI_URL.format(model=model),
-            params={"key": s.gemini_key},
-            headers={"content-type": "application/json"},
+            # In a header, never in the URL: URLs get logged, and the key was
+            # appearing in plain text in the Render logs on every call.
+            headers={"content-type": "application/json", "x-goog-api-key": s.gemini_key},
             json={
                 "systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": prompt}]}],
@@ -152,9 +214,47 @@ async def _gemini(model: str, system: str, prompt: str, max_tokens: int, tempera
         )
     if r.status_code in (400, 401, 403, 404, 429, 500, 502, 503):
         raise _Retryable(f"gemini {model} -> {r.status_code}: {r.text[:200]}",
-                         _http_why(r.status_code, r.text))
+                         _http_why(r.status_code, r.text), r.status_code)
     r.raise_for_status()
     return _gemini_text(r.json(), model)
+
+
+# A full report fans out to about fifteen model calls at once. On a free or
+# low-tier key that burst is answered with 503 "service unavailable" and 429
+# "too many requests", and every refused call becomes a hollow report section.
+# Queuing them costs a few seconds; dropping them costs the report.
+MAX_CONCURRENT = max(1, int(os.getenv("MODEL_CONCURRENCY", "4")))
+_SEMAPHORES: dict = {}
+
+
+def _slot() -> asyncio.Semaphore:
+    """One semaphore per event loop: a semaphore bound to one loop cannot be
+    awaited from another, and tests run several loops."""
+    loop = asyncio.get_running_loop()
+    sem = _SEMAPHORES.get(loop)
+    if sem is None:
+        sem = _SEMAPHORES[loop] = asyncio.Semaphore(MAX_CONCURRENT)
+    return sem
+
+
+# 503 means "busy right now" and usually clears in seconds, so the same model is
+# worth another try. 429 "exceeded your current quota" does not clear by waiting,
+# so it falls straight through to the next model.
+RETRY_STATUSES = {500, 502, 503, 529}
+RETRY_DELAYS = (1.5, 4.0)
+
+
+async def _call_with_retry(fn, entry, model, system, prompt, max_tokens, temperature) -> str:
+    for attempt in range(len(RETRY_DELAYS) + 1):
+        try:
+            async with _slot():
+                return await fn(model, system, prompt, max_tokens, temperature)
+        except _Retryable as e:
+            if not e.transient or attempt == len(RETRY_DELAYS):
+                raise
+            _note(entry, f"{e.why} (retrying)")
+            await asyncio.sleep(e.wait if e.wait else RETRY_DELAYS[attempt])
+    raise AssertionError("unreachable")
 
 
 async def complete(
@@ -188,7 +288,7 @@ async def complete(
             log.error("every model in the requested chain failed (%s); trying backups %s",
                       ",".join(primary), ",".join(backup))
         try:
-            return await fn(model, system, prompt, max_tokens, temperature)
+            return await _call_with_retry(fn, entry, model, system, prompt, max_tokens, temperature)
         except (_Retryable, httpx.TimeoutException, httpx.HTTPError) as e:
             log.warning("model %s failed, falling through: %s", entry, e)
             # httpx messages can carry the request URL (and with it the Gemini key),

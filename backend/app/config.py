@@ -29,13 +29,13 @@ class Settings:
     model_chain: list[str] = [
         m.strip() for m in os.getenv(
             "MODEL_CHAIN",
-            "anthropic:claude-sonnet-4-5,anthropic:claude-haiku-4-5-20251001,gemini:gemini-2.0-flash",
+            "anthropic:claude-sonnet-5-5,anthropic:claude-haiku-5-5,gemini:gemini-flash-latest",
         ).split(",") if m.strip()
     ]
     evaluator_chain: list[str] = [
         m.strip() for m in os.getenv(
             "EVALUATOR_CHAIN",
-            "anthropic:claude-haiku-4-5-20251001,gemini:gemini-2.0-flash",
+            "anthropic:claude-haiku-5-5,gemini:gemini-flash-lite-latest",
         ).split(",") if m.strip()
     ]
     allowed_origins: list[str] = [
