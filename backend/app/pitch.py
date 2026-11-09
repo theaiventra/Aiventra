@@ -12,7 +12,6 @@ runs this twice on two different startups should get two different meetings.
 """
 import logging
 
-from .config import get_settings
 from .models import (
     Message, PitchDebrief, PitchMoment, PitchPhase, Report, StartupProfile,
 )
@@ -122,11 +121,10 @@ CONVERSATION SO FAR:
 
 {mode}"""
 
-    s = get_settings()
     try:
         text = await complete(
             prompt, system=PERSONA,
-            chain=s.evaluator_chain,   # fast model — latency is the enemy in a live pitch
+            role="checker",   # the fast model — latency is the enemy in a live pitch
             max_tokens=140, temperature=0.75,
         )
         line = text.strip().strip('"').split("\n")[0][:500]

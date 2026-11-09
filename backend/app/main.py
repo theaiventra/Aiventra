@@ -1,3 +1,4 @@
+import hmac
 import logging
 import os
 import time
@@ -6,7 +7,7 @@ from collections import defaultdict, deque
 from datetime import datetime, timezone
 from typing import Literal, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
@@ -38,7 +39,12 @@ _cors: dict = {
     "allow_origins": settings.allowed_origins,
     "allow_credentials": False,
     "allow_methods": ["GET", "POST", "OPTIONS"],
-    "allow_headers": ["Content-Type"],
+    # Authorization: a signed-in browser sends its Supabase token, and a preflight
+    # that refuses the header blocks every request it is on.
+    # X-Aiventra-*: the model chosen in Settings -> AI model (see model_choice).
+    "allow_headers": ["Content-Type", "Authorization", "X-Aiventra-Passcode",
+                      "X-Aiventra-Model", "X-Aiventra-Model-Effort",
+                      "X-Aiventra-Checker", "X-Aiventra-Checker-Effort"],
 }
 if settings.allowed_origin_regex:
     _cors["allow_origin_regex"] = settings.allowed_origin_regex
@@ -83,6 +89,83 @@ async def _all_failed(_: Request, exc: AllModelsFailed):
     )
 
 
+# ------------------------------------------------------------- model choice
+# Settings -> AI model lets a browser choose the Claude model and effort for its
+# own requests. It sends the choice as headers; the passcode set on the server
+# decides whether the choice is honoured. The keys map to a fixed list
+# (model_client.MODEL_OPTIONS), so no request can name an arbitrary model.
+
+
+def _picker_mode() -> str:
+    if settings.model_picker_open:
+        return "open"
+    return "passcode" if settings.model_picker_passcode else "off"
+
+
+def _unlocked(passcode: str) -> bool:
+    mode = _picker_mode()
+    if mode == "open":
+        return True
+    if mode == "passcode" and passcode:
+        # Constant time, so the passcode cannot be guessed a character at a time.
+        return hmac.compare_digest(passcode.encode(), settings.model_picker_passcode.encode())
+    return False
+
+
+_CHOICE_HEADERS = ("model", "model-effort", "checker", "checker-effort")
+
+
+async def model_choice(request: Request) -> None:
+    """Apply the browser's model choice to every model call in this request.
+
+    Async on purpose: an async dependency runs in the endpoint's own task, so the
+    choice it sets is the one the endpoint's model calls read. Set on every
+    request, to the default when nothing was chosen, so nothing can carry over.
+    """
+    h = request.headers
+    picks = {k: h.get(f"x-aiventra-{k}", "").strip().lower()[:20] for k in _CHOICE_HEADERS}
+    if not any(picks.values()):
+        model_client.use_choice(model_client.Choice())
+        return
+    if not _unlocked(h.get("x-aiventra-passcode", "")):
+        if _picker_mode() == "off":
+            raise HTTPException(403, "Choosing the AI model is turned off on this server. "
+                                     "Reset it in Settings → AI model.")
+        raise HTTPException(403, "The AI model passcode is missing or wrong. "
+                                 "Fix it in Settings → AI model.")
+    for k in ("model", "checker"):
+        if picks[k] and picks[k] not in model_client.MODEL_OPTIONS:
+            raise HTTPException(422, f"Unknown model “{picks[k]}”.")
+    for k in ("model-effort", "checker-effort"):
+        if picks[k] and picks[k] not in model_client.EFFORTS:
+            raise HTTPException(422, f"Unknown effort “{picks[k]}”.")
+    model_client.use_choice(model_client.Choice(
+        main=picks["model"] or None, main_effort=picks["model-effort"] or None,
+        checker=picks["checker"] or None, checker_effort=picks["checker-effort"] or None,
+    ))
+
+
+CHOOSABLE = [Depends(model_choice)]
+
+
+@app.get("/api/models")
+async def models(x_aiventra_passcode: str = Header("", max_length=200)):
+    """What Settings -> AI model can offer, and whether this browser may choose."""
+    return {
+        "mode": _picker_mode(),
+        "unlocked": _unlocked(x_aiventra_passcode),
+        "models": [{"key": k, "label": v["label"], "note": v["note"]}
+                   for k, v in model_client.MODEL_OPTIONS.items()],
+        "efforts": list(model_client.EFFORTS),
+        "defaults": {
+            "model": model_client.label_for(settings.model_chain[0]) if settings.model_chain else "",
+            "checker": (model_client.label_for(settings.evaluator_chain[0])
+                        if settings.evaluator_chain else ""),
+            "effort": model_client.ANTHROPIC_EFFORT,
+        },
+    }
+
+
 @app.get("/api/glossary")
 async def get_glossary():
     """Every business term the product uses, in plain English. Powers the help panel."""
@@ -102,6 +185,8 @@ async def health():
         # Model NAMES only, never keys. A dead model name here meant every
         # question and report ran on fallback text for weeks while /health said ok.
         "chains": {"main": settings.model_chain, "evaluator": settings.evaluator_chain},
+        # off | passcode | open. Never the passcode itself.
+        "modelPicker": _picker_mode(),
         # Which commit is actually running. "Pushed" is not "deployed": a failed
         # Render build keeps serving the old code with no sign of it here.
         "commit": os.getenv("RENDER_GIT_COMMIT", "")[:7] or None,
@@ -111,7 +196,7 @@ async def health():
     }
 
 
-@app.post("/api/interview/start", response_model=StartResponse)
+@app.post("/api/interview/start", response_model=StartResponse, dependencies=CHOOSABLE)
 async def start(req: StartRequest, who: Optional[Principal] = Depends(optional_user)):
     checklist = engine.fresh_checklist(req.depth)
 
@@ -165,7 +250,7 @@ async def start(req: StartRequest, who: Optional[Principal] = Depends(optional_u
     )
 
 
-@app.post("/api/interview/turn", response_model=TurnResponse)
+@app.post("/api/interview/turn", response_model=TurnResponse, dependencies=CHOOSABLE)
 async def turn(req: TurnRequest):
     if len(req.answer) > settings.MAX_ANSWER_CHARS:
         raise HTTPException(413, "That answer is too long.")
@@ -260,21 +345,21 @@ async def turn(req: TurnRequest):
     )
 
 
-@app.post("/api/report", response_model=Report)
+@app.post("/api/report", response_model=Report, dependencies=CHOOSABLE)
 async def report(req: ReportRequest):
     if not req.transcript:
         raise HTTPException(422, "Cannot build a report from an empty transcript.")
     return await analyst.build_report(req.profile, req.transcript, req.checklist)
 
 
-@app.post("/api/report/quick", response_model=QuickReport)
+@app.post("/api/report/quick", response_model=QuickReport, dependencies=CHOOSABLE)
 async def report_quick(req: ReportRequest):
     if not req.transcript:
         raise HTTPException(422, "Cannot build a report from an empty transcript.")
     return await analyst.build_quick_report(req.profile, req.transcript)
 
 
-@app.post("/api/investor")
+@app.post("/api/investor", dependencies=CHOOSABLE)
 async def investor_turn(req: InvestorRequest):
     text = await investor.challenge(req.profile, req.report, req.history)
     return {"reply": Message(id=f"inv{len(req.history)}", role="ai", text=text)}
@@ -297,7 +382,7 @@ async def report_pdf(report_body: Report):
     )
 
 
-@app.post("/api/pitch/turn", response_model=PitchTurnResponse)
+@app.post("/api/pitch/turn", response_model=PitchTurnResponse, dependencies=CHOOSABLE)
 async def pitch_turn(req: PitchTurnRequest):
     if len(req.history) > 60:
         raise HTTPException(413, "This pitch has run too long.")
@@ -317,7 +402,7 @@ async def pitch_turn(req: PitchTurnRequest):
     )
 
 
-@app.post("/api/pitch/debrief", response_model=PitchDebrief)
+@app.post("/api/pitch/debrief", response_model=PitchDebrief, dependencies=CHOOSABLE)
 async def pitch_debrief(req: PitchDebriefRequest):
     if not req.history:
         raise HTTPException(422, "Cannot debrief an empty meeting.")

@@ -8,7 +8,6 @@ and would silently destroy the only thing that makes this product different.
 """
 import logging
 
-from .config import get_settings
 from .model_client import NoAPIKey, complete_json
 from .models import AREA_INTENT, SPECULATIVE_AREAS, EvaluatorOutput, ProbeArea, Verdict
 from .verify import verify_quote
@@ -68,7 +67,6 @@ never really covered leaves a hole in their report, which is worse."""
 
 
 async def evaluate(question: str, answer: str, area: ProbeArea) -> EvaluatorOutput:
-    s = get_settings()
     speculative = area in SPECULATIVE_AREAS
     extra = (
         "\n\nIMPORTANT: this question asks about the future, so there is no correct answer and "
@@ -96,7 +94,7 @@ already covers specifically.{extra}"""
 
     try:
         data = await complete_json(
-            prompt, system=SYSTEM, chain=s.evaluator_chain, max_tokens=400, temperature=0.1
+            prompt, system=SYSTEM, role="checker", max_tokens=400, temperature=0.1
         )
     except NoAPIKey:
         raise  # misconfiguration must surface

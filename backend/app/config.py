@@ -38,6 +38,14 @@ class Settings:
             "anthropic:claude-haiku-5-5,gemini:gemini-flash-lite-latest",
         ).split(",") if m.strip()
     ]
+    # Who may choose the model from the website (Settings -> AI model).
+    # Unset: nobody — every request uses the chains above.
+    # Set: only a browser that has entered this passcode. The models it can pick
+    # are fixed in model_client.MODEL_OPTIONS; a request never names a model.
+    model_picker_passcode: str = os.getenv("MODEL_PICKER_PASSCODE", "").strip()
+    # "true" lets every visitor choose, no passcode. Every visitor then decides
+    # what each report costs you, so keep a spend limit in the Claude Console.
+    model_picker_open: bool = os.getenv("MODEL_PICKER_OPEN", "").strip().lower() in ("1", "true", "yes")
     allowed_origins: list[str] = [
         o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000").split(",") if o.strip()
     ]

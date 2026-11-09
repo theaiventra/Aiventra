@@ -8,6 +8,7 @@ import { VoiceBar } from "@/components/VoiceBar";
 import { HelpPanel, Terms } from "@/components/Term";
 import { Button, ErrorState, Logo, Progress, Skeleton, Textarea, cn } from "@/components/ui";
 import { ApiError, api, loadSession, memoryApi, saveSession } from "@/lib/api";
+import { badgeFor, describeChoice } from "@/lib/ai";
 import { useVoice } from "@/lib/useVoice";
 import type {
   AreaState, Message, OpenCommitment, StartupProfile, Turn, Verdict,
@@ -69,6 +70,13 @@ export default function Interview() {
   const [remembered, setRemembered] = useState("");
   const [briefing, setBriefing] = useState("");
   const [openCommitments, setOpenCommitments] = useState<OpenCommitment[]>([]);
+  /** The model chosen in Settings → AI model, if any. Shown so a test run is
+      never mistaken for the default setup. Read after mount: it lives in storage. */
+  const [aiBadge, setAiBadge] = useState<{ short: string; full: string } | null>(null);
+  useEffect(() => {
+    const short = badgeFor();
+    setAiBadge(short ? { short, full: describeChoice() ?? short } : null);
+  }, []);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const started = useRef(false);
@@ -199,6 +207,13 @@ export default function Interview() {
         <div className="mx-auto flex h-14 max-w-[760px] items-center justify-between px-6">
           <Link href="/" aria-label="Aiventra home"><Logo size={22} /></Link>
           <div className="flex items-center gap-3">
+            {aiBadge && (
+              <Link href="/settings" title={`Model chosen in Settings: ${aiBadge.full}`}
+                className="inline-flex h-6 items-center gap-1.5 rounded-full bg-accent-500/10 px-2.5 font-mono text-mono-sm uppercase text-accent-700 transition-colors hover:bg-accent-500/15 dark:text-accent-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-accent-500" aria-hidden="true" />
+                {aiBadge.short}
+              </Link>
+            )}
             <HelpPanel />
             {voice.enabled && (
               <button

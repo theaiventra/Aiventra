@@ -11,8 +11,10 @@ import logging
 import os
 import re
 from collections import deque
+from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Literal, Optional
 
 import httpx
 
@@ -103,8 +105,9 @@ def _anthropic_body(model: str, system: str, prompt: str, max_tokens: int) -> di
         "messages": [{"role": "user", "content": prompt}],
     }
     if _claude_5_or_later(model):
-        body["max_tokens"] = max_tokens + THINKING_HEADROOM
-        body["output_config"] = {"effort": ANTHROPIC_EFFORT}
+        effort = _effort_now()
+        body["max_tokens"] = max_tokens + EFFORT_HEADROOM.get(effort, THINKING_HEADROOM)
+        body["output_config"] = {"effort": effort}
     return body
 
 
@@ -140,7 +143,7 @@ async def _anthropic(model: str, system: str, prompt: str, max_tokens: int, temp
     s = get_settings()
     if not s.anthropic_key:
         raise _Retryable("no anthropic key")
-    async with httpx.AsyncClient(timeout=90.0) as client:
+    async with httpx.AsyncClient(timeout=EFFORT_TIMEOUT.get(_effort_now(), 90.0)) as client:
         r = await client.post(
             ANTHROPIC_URL,
             headers={
@@ -168,6 +171,91 @@ async def _anthropic(model: str, system: str, prompt: str, max_tokens: int, temp
 # question and report fell back to written text while plain-text replies worked.
 # The headroom is room for the thinking; the caller's number stays the answer size.
 THINKING_HEADROOM = 2048
+# Claude 5 models think as hard as their effort says, and that thinking spends
+# max_tokens too: a "high" call given the "low" headroom stops mid-thought and no
+# answer arrives. max_tokens is a ceiling, not a charge — only tokens actually
+# generated are billed — so the deeper levels get far more room.
+EFFORT_HEADROOM = {"low": THINKING_HEADROOM, "medium": 6000, "high": 12000,
+                   "xhigh": 20000, "max": 32000}
+# Deeper thinking also takes longer. A timeout sized for "low" would cut "max" off.
+EFFORT_TIMEOUT = {"low": 90.0, "medium": 120.0, "high": 180.0, "xhigh": 240.0, "max": 300.0}
+
+
+# ------------------------------------------------- choosing the model per request
+# Settings -> AI model on the site can choose, for one browser's requests, which
+# Claude model writes the questions and the report, which one checks each answer,
+# and how hard each one thinks. A request picks from this fixed list by key; it
+# can never name a model, so nobody can point the server at anything else.
+MODEL_OPTIONS: dict[str, dict[str, str]] = {
+    "opus": {"id": "anthropic:claude-opus-5-5", "label": "Claude Opus 5.5",
+             "note": "Deepest thinking. Slowest and most expensive."},
+    "sonnet": {"id": "anthropic:claude-sonnet-5-5", "label": "Claude Sonnet 5.5",
+               "note": "Strong and balanced. The usual choice."},
+    "haiku": {"id": "anthropic:claude-haiku-5-5", "label": "Claude Haiku 5.5",
+              "note": "Fastest and cheapest."},
+}
+# Every current Claude model accepts all five. Each step up thinks longer and
+# costs more; "max" chases the last bit of quality regardless of cost.
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+Role = Literal["main", "checker"]
+
+
+@dataclass(frozen=True)
+class Choice:
+    """One request's picks. None means: use what the server is configured with."""
+    main: Optional[str] = None
+    main_effort: Optional[str] = None
+    checker: Optional[str] = None
+    checker_effort: Optional[str] = None
+
+
+# Per request, not per process. Each request runs in its own task with its own
+# copy of these, so one founder's choice can never reach another founder's calls.
+_CHOICE: ContextVar[Choice] = ContextVar("aiventra_choice", default=Choice())
+# The effort of the call in flight, set by complete() for the role it serves.
+_EFFORT: ContextVar[Optional[str]] = ContextVar("aiventra_effort", default=None)
+
+
+def use_choice(choice: Choice) -> None:
+    _CHOICE.set(choice)
+
+
+def current_choice() -> Choice:
+    return _CHOICE.get()
+
+
+def _put_first(key: Optional[str], chain: list[str]) -> list[str]:
+    """The chosen model first, with the configured chain behind it as backup."""
+    if not key or key not in MODEL_OPTIONS:
+        return list(chain)
+    first = MODEL_OPTIONS[key]["id"]
+    return [first] + [m for m in chain if m != first]
+
+
+def chain_for(role: Role = "main") -> list[str]:
+    """main writes questions, reports and replies; checker judges each answer."""
+    s, c = get_settings(), _CHOICE.get()
+    if role == "checker":
+        return _put_first(c.checker, s.evaluator_chain)
+    return _put_first(c.main, s.model_chain)
+
+
+def effort_for(role: Role = "main") -> str:
+    c = _CHOICE.get()
+    chosen = c.checker_effort if role == "checker" else c.main_effort
+    return chosen if chosen in EFFORTS else ANTHROPIC_EFFORT
+
+
+def _effort_now() -> str:
+    return _EFFORT.get() or ANTHROPIC_EFFORT
+
+
+def label_for(entry: str) -> str:
+    """'anthropic:claude-sonnet-5-5' -> 'Claude Sonnet 5.5', for showing defaults."""
+    for opt in MODEL_OPTIONS.values():
+        if opt["id"] == entry:
+            return opt["label"]
+    return entry.partition(":")[2] or entry
 
 
 def _gemini_text(data: dict, model: str) -> str:
@@ -262,6 +350,7 @@ async def complete(
     *,
     system: str = "",
     chain: Optional[list[str]] = None,
+    role: Role = "main",
     max_tokens: int = 1200,
     temperature: float = 0.4,
 ) -> str:
@@ -270,32 +359,36 @@ async def complete(
         raise NoAPIKey(
             "No ANTHROPIC_API_KEY or GEMINI_API_KEY set. Copy .env.example to .env and add at least one."
         )
-    primary = list(chain or s.model_chain)
+    primary = list(chain or chain_for(role))
     # Engineering rule 5, applied across chains. Two chains are configured
     # separately (MODEL_CHAIN, EVALUATOR_CHAIN), so one can be dead while the other
     # works — which silently put every question and every report on fallback
     # text while the evaluator carried on fine. If the requested chain is
     # exhausted, try the other chain's models before giving up.
-    backup = [m for m in (*s.model_chain, *s.evaluator_chain) if m not in primary]
+    backup = [m for m in (*chain_for("main"), *chain_for("checker")) if m not in primary]
     last: Optional[Exception] = None
-    for i, entry in enumerate(primary + backup):
-        provider, _, model = entry.partition(":")
-        fn = {"anthropic": _anthropic, "gemini": _gemini}.get(provider)
-        if fn is None:
-            log.warning("unknown provider in chain: %s", entry)
-            continue
-        if i == len(primary):
-            log.error("every model in the requested chain failed (%s); trying backups %s",
-                      ",".join(primary), ",".join(backup))
-        try:
-            return await _call_with_retry(fn, entry, model, system, prompt, max_tokens, temperature)
-        except (_Retryable, httpx.TimeoutException, httpx.HTTPError) as e:
-            log.warning("model %s failed, falling through: %s", entry, e)
-            # httpx messages can carry the request URL (and with it the Gemini key),
-            # so only the exception's class name is kept for those.
-            _note(entry, e.why if isinstance(e, _Retryable) else type(e).__name__)
-            last = e
-            continue
+    effort = _EFFORT.set(effort_for(role))
+    try:
+        for i, entry in enumerate(primary + backup):
+            provider, _, model = entry.partition(":")
+            fn = {"anthropic": _anthropic, "gemini": _gemini}.get(provider)
+            if fn is None:
+                log.warning("unknown provider in chain: %s", entry)
+                continue
+            if i == len(primary):
+                log.error("every model in the requested chain failed (%s); trying backups %s",
+                          ",".join(primary), ",".join(backup))
+            try:
+                return await _call_with_retry(fn, entry, model, system, prompt, max_tokens, temperature)
+            except (_Retryable, httpx.TimeoutException, httpx.HTTPError) as e:
+                log.warning("model %s failed, falling through: %s", entry, e)
+                # httpx messages can carry the request URL (and with it the Gemini key),
+                # so only the exception's class name is kept for those.
+                _note(entry, e.why if isinstance(e, _Retryable) else type(e).__name__)
+                last = e
+                continue
+    finally:
+        _EFFORT.reset(effort)
     raise AllModelsFailed(f"every model in the chain failed. last error: {last}")
 
 
@@ -329,16 +422,18 @@ async def complete_json(
     *,
     system: str = "",
     chain: Optional[list[str]] = None,
+    role: Role = "main",
     max_tokens: int = 1200,
     temperature: float = 0.3,
 ) -> Optional[dict]:
     """One repair attempt, then give up. Callers decide the safe default."""
-    raw = await complete(prompt, system=system, chain=chain, max_tokens=max_tokens, temperature=temperature)
+    raw = await complete(prompt, system=system, chain=chain, role=role,
+                         max_tokens=max_tokens, temperature=temperature)
     parsed = extract_json(raw)
     if parsed is not None:
         return parsed
     log.warning("JSON parse failed, attempting repair")
-    _note(",".join(chain or get_settings().model_chain),
+    _note(",".join(chain or chain_for(role)),
           # Shape only. The text itself can quote a founder's answers, and /health
           # is public, so none of it is kept.
           f"unreadable JSON ({len(raw)} chars, starts with {{: {raw.lstrip().startswith('{')}, "
@@ -349,7 +444,7 @@ async def complete_json(
     )
     try:
         raw2 = await complete(repair, system="You output only valid JSON.", chain=chain,
-                              max_tokens=max_tokens, temperature=0.0)
+                              role=role, max_tokens=max_tokens, temperature=0.0)
         fixed = extract_json(raw2)
         if fixed is not None:
             return fixed
@@ -359,14 +454,13 @@ async def complete_json(
     # The requested chain answered, twice, with nothing readable. That is not an
     # exception, so complete() never reached the other chain on its own. Ask the
     # other chain's models once before the caller falls back to written text.
-    s = get_settings()
-    primary = list(chain or s.model_chain)
-    backup = [m for m in (*s.model_chain, *s.evaluator_chain) if m not in primary]
+    primary = list(chain or chain_for(role))
+    backup = [m for m in (*chain_for("main"), *chain_for("checker")) if m not in primary]
     if not backup:
         return None
     log.error("no readable JSON from %s; asking backups %s", ",".join(primary), ",".join(backup))
     try:
-        raw3 = await complete(prompt, system=system, chain=backup,
+        raw3 = await complete(prompt, system=system, chain=backup, role=role,
                               max_tokens=max_tokens, temperature=temperature)
         return extract_json(raw3)
     except Exception as e:

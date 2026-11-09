@@ -10,6 +10,7 @@ import type {
 import type { Depth, FullReport as Report, QuickReport } from "./report-types";
 import { ANALYSIS_STAGES } from "./mock-data";
 import { accessToken, authEnabled } from "./supabase";
+import { aiHeaders, type ModelInfo } from "./ai";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -38,7 +39,8 @@ export async function request<T>(path: string, body: unknown,
   try {
     res = await fetch(`${BASE}${path}`, {
       method,
-      headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+      // aiHeaders: the model chosen in Settings → AI model, if any.
+      headers: { "Content-Type": "application/json", ...(await authHeaders()), ...aiHeaders() },
       body: JSON.stringify(body),
     });
   } catch {
@@ -341,3 +343,19 @@ export const memoryApi = {
     collectedAt?: string;
   }) => request<unknown>("/api/evidence", body),
 };
+
+/* ---------------------------------------------------------------- AI model */
+
+/** What Settings → AI model can offer, and whether this passcode unlocks it. */
+export async function getModelInfo(passcode = ""): Promise<ModelInfo> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/api/models`, {
+      headers: passcode ? { "X-Aiventra-Passcode": passcode } : {},
+    });
+  } catch {
+    throw new ApiError(0, `Cannot reach the API at ${BASE}. Is the backend running?`);
+  }
+  if (!res.ok) throw new ApiError(res.status, (await res.text()).slice(0, 200));
+  return (await res.json()) as ModelInfo;
+}
