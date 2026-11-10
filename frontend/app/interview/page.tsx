@@ -1,11 +1,12 @@
 "use client";
-import { Check, CornerDownLeft, Keyboard, Mic, X } from "lucide-react";
+import { Check, CornerDownLeft, Keyboard, Mic, MicOff, Redo2, Undo2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { VoiceBar } from "@/components/VoiceBar";
 import { HelpPanel, Terms } from "@/components/Term";
+import { SettingsPanel, SettingsTrigger, useAiChoice } from "@/components/SettingsPanel";
 import { Button, ErrorState, Logo, Progress, Skeleton, Textarea, cn } from "@/components/ui";
 import { ApiError, api, loadSession, memoryApi, saveSession } from "@/lib/api";
 import { badgeFor, describeChoice } from "@/lib/ai";
@@ -35,6 +36,25 @@ const FREEFORM = "Something else — let me type it";
 const CONCEDE = "I have not looked into this yet";
 /** How several tapped options become one answer in the founder's own words. */
 const JOIN = "; ";
+
+/** Everything one answer changes. The server keeps no session state, so
+    putting these back is the whole of undo. */
+interface Snapshot {
+  messages: Message[];
+  checklist: AreaState[];
+  transcript: Turn[];
+  helpCount: number;
+  canFinish: boolean;
+  done: boolean;
+}
+
+/** One answer: how things stood before it and after it, and what was said. */
+interface Step { before: Snapshot; after: Snapshot; answer: string; tapped: boolean }
+
+const HISTORY_BTN =
+  "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-ink-600 transition-colors " +
+  "hover:bg-ink-200/60 hover:text-ink-950 disabled:pointer-events-none disabled:opacity-35 " +
+  "dark:text-ink-400 dark:hover:bg-ink-900 dark:hover:text-ink-100";
 
 const DOT: Record<Verdict, string> = {
   answered: "bg-emerald-600 dark:bg-emerald-500",
@@ -71,17 +91,25 @@ export default function Interview() {
   const [briefing, setBriefing] = useState("");
   const [openCommitments, setOpenCommitments] = useState<OpenCommitment[]>([]);
   /** The model chosen in Settings → AI model, if any. Shown so a test run is
-      never mistaken for the default setup. Read after mount: it lives in storage. */
-  const [aiBadge, setAiBadge] = useState<{ short: string; full: string } | null>(null);
-  useEffect(() => {
-    const short = badgeFor();
-    setAiBadge(short ? { short, full: describeChoice() ?? short } : null);
-  }, []);
+      never mistaken for the default setup, and kept current as it changes. */
+  const ai = useAiChoice();
+  const aiBadge = badgeFor(ai);
+  /** Settings open over the interview: leaving this page would restart it. */
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  /** Answers that can be taken back (newest last), and answers taken back that
+      can be put back. Answering again after an undo starts a fresh branch. */
+  const [past, setPast] = useState<Step[]>([]);
+  const [future, setFuture] = useState<Step[]>([]);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const started = useRef(false);
-  const sendRef = useRef<(t: string) => void>(() => {});
-  const voice = useVoice((t) => sendRef.current(t));
+  /** Spoken words land in the answer box, after anything already there. They
+      are never sent for the founder: they check them and press Enter. */
+  const voice = useVoice((t) => setDraft((d) => (d.trim() ? `${d.trimEnd()} ${t}` : t)));
+  /** Touch screens: Enter makes a new line, as their keyboards expect. */
+  const coarse = useRef(false);
+  useEffect(() => { coarse.current = window.matchMedia("(pointer: coarse)").matches; }, []);
 
   useEffect(() => {
     if (started.current) return;
@@ -109,7 +137,6 @@ export default function Interview() {
   }, [router]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, thinking]);
-  useEffect(() => { sendRef.current = (t: string) => { void send(t); }; });
 
   const lastAi = [...messages].reverse().find((m) => m.role === "ai");
   // A new question means a clean slate of tapped options.
@@ -123,13 +150,29 @@ export default function Interview() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voice.enabled, lastAi?.id, done]);
 
+  // Heard and waiting: put the cursor in the box, at the end, so a fix or a
+  // plain Enter is one keystroke away. Not on phones, where focusing would
+  // throw the keyboard over the question.
   useEffect(() => {
-    if (voice.phase === "off" && voice.transcript && !thinking) {
-      setDraft(voice.transcript);
-      voice.setTranscript("");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (voice.phase !== "review" || coarse.current) return;
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
   }, [voice.phase]);
+
+  /** Voice mode on: the current question is read aloud straight away. */
+  async function startVoice() {
+    spokenFor.current = null;
+    await voice.toggle();
+  }
+
+  /** Back to typing. Anything already heard stays in the box. */
+  function stopVoice() {
+    if (voice.enabled) void voice.toggle();
+    spokenFor.current = null;
+    setShowText(true);
+  }
 
   /** "Last time you said you would speak to ten students. Did you?" — the
       question no chatbot can ask. Optimistic: the answer matters more than the
@@ -153,14 +196,19 @@ export default function Interview() {
   async function send(override?: string, tapped = false) {
     // With no override, the answer is everything tapped plus anything typed —
     // in the order the founder chose them, so the transcript reads as their words.
-    const typed = draft.trim();
+    // Words still being heard count too: Enter mid-sentence sends what is shown.
+    const heard = voice.phase === "listening" ? voice.transcript.trim() : "";
+    const typed = [draft.trim(), heard].filter(Boolean).join(" ");
     const text = (override !== undefined
       ? override
       : [...picked, typed].filter(Boolean).join(JOIN)).trim();
     const onlyTapped = tapped || (override === undefined && picked.length > 0 && !typed);
     if (!text || thinking || done || !profile) return;
+    if (voice.enabled) voice.hold();
+    const before: Snapshot = { messages, checklist, transcript, helpCount, canFinish, done };
+    const mine: Message = { id: `f${transcript.length}`, role: "founder", text };
     setDraft(""); setPicked([]); setError(null);
-    setMessages((m) => [...m, { id: `f${transcript.length}`, role: "founder", text }]);
+    setMessages([...messages, mine]);
     setThinking(true);
     try {
       const res = await api.submitAnswer({
@@ -168,33 +216,101 @@ export default function Interview() {
         tapped: onlyTapped, remembered: briefing,
       });
 
-      // They asked us to explain. Show the reply, leave the question standing:
-      // the transcript and checklist are untouched, so a request for help can
-      // never be read back as an answer when the report is built.
+      let after: Snapshot;
       if (res.reply.isHelp) {
-        setHelpCount((n) => n + 1);
-        setMessages((m) => [...m, res.reply]);
-        if (voice.enabled) voice.ask(res.reply.text);
-        return;
+        // They asked us to explain. Show the reply, leave the question standing:
+        // the transcript and checklist are untouched, so a request for help can
+        // never be read back as an answer when the report is built.
+        after = { ...before, messages: [...messages, mine, res.reply], helpCount: helpCount + 1 };
+      } else {
+        const closed: Turn[] = transcript.map((t, i) =>
+          i === transcript.length - 1 ? { ...t, answer: text, verdict: res.reply.verdict } : t
+        );
+        const next = res.done ? closed : [...closed, { area: res.reply.area, question: res.reply.text }];
+        after = {
+          messages: [...messages, mine, res.reply], checklist: res.checklist, transcript: next,
+          helpCount: 0, canFinish: Boolean(res.canFinish), done: Boolean(res.done),
+        };
+        saveSession({ profile, depth, transcript: next, checklist: res.checklist });
       }
-      setHelpCount(0);
-
-      const closed: Turn[] = transcript.map((t, i) =>
-        i === transcript.length - 1 ? { ...t, answer: text, verdict: res.reply.verdict } : t
-      );
-      const next = res.done ? closed : [...closed, { area: res.reply.area, question: res.reply.text }];
-      setTranscript(next); setChecklist(res.checklist);
-      setCanFinish(Boolean(res.canFinish));
-      setMessages((m) => [...m, res.reply]);
-      saveSession({ profile, depth, transcript: next, checklist: res.checklist });
-      if (res.done) { setDone(true); voice.stopAll(); }
-      else if (voice.enabled) voice.ask(res.reply.text);
+      setMessages(after.messages); setChecklist(after.checklist); setTranscript(after.transcript);
+      setHelpCount(after.helpCount); setCanFinish(after.canFinish);
+      setPast((p) => [...p, { before, after, answer: text, tapped: onlyTapped }]);
+      setFuture([]);
+      // The next question is read aloud by the effect that watches the last
+      // question, so it is never read twice.
+      if (after.done) { setDone(true); if (voice.enabled) void voice.toggle(); }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e));
       setDraft(text);
       setMessages((m) => m.slice(0, -1));
+      // Back to the answer, ready to send again, rather than stuck waiting.
+      if (voice.enabled) voice.pause();
     } finally { setThinking(false); }
   }
+
+  /** Put the interview back exactly as a snapshot had it. */
+  function restore(s: Snapshot) {
+    setMessages(s.messages); setChecklist(s.checklist); setTranscript(s.transcript);
+    setHelpCount(s.helpCount); setCanFinish(s.canFinish); setDone(s.done);
+    setPicked([]); setError(null);
+    // The report is built from the saved session, so it must match the screen.
+    if (profile) saveSession({ profile, depth, transcript: s.transcript, checklist: s.checklist });
+    // A countdown to auto-send belongs to the question being left. The voice loop
+    // asks whichever question is now last on its own.
+    if (voice.enabled) voice.reset();
+  }
+
+  /** Take back the last answer and return to the question it answered. */
+  function undo() {
+    const step = past[past.length - 1];
+    if (!step || thinking) return;
+    setPast(past.slice(0, -1));
+    setFuture([...future, step]);
+    restore(step.before);
+    // A typed answer comes back into the box to be fixed. A tapped one does not:
+    // the options are right there, and the wrong one should not be pre-filled.
+    setDraft(step.tapped ? "" : step.answer);
+    if (!step.tapped) setShowText(true);
+  }
+
+  /** Put back the answer that was just taken back. */
+  function redo() {
+    const step = future[future.length - 1];
+    if (!step || thinking) return;
+    setFuture(future.slice(0, -1));
+    setPast([...past, step]);
+    restore(step.after);
+    setDraft("");
+  }
+
+  // Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Ctrl+Y), except inside a text box,
+  // where those keys already undo typing.
+  // Enter sends a heard answer even when the cursor is not in the box.
+  const historyRef = useRef({ undo, redo, enter: () => {} });
+  historyRef.current = {
+    undo, redo,
+    enter: () => { if (voice.phase === "review" && draft.trim() && !thinking) void send(); },
+  };
+  useEffect(() => {
+    if (settingsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      const inField = !!el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT"
+        || el.tagName === "SELECT" || el.tagName === "BUTTON" || el.isContentEditable);
+      if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !inField) {
+        historyRef.current.enter();
+        return;
+      }
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      if (inField && el!.tagName !== "BUTTON") return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) { e.preventDefault(); historyRef.current.undo(); }
+      else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); historyRef.current.redo(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [settingsOpen]);
 
   const answered = checklist.filter((c) => c.verdict).length;
   const total = checklist.length || 8;
@@ -208,22 +324,15 @@ export default function Interview() {
           <Link href="/" aria-label="Aiventra home"><Logo size={22} /></Link>
           <div className="flex items-center gap-3">
             {aiBadge && (
-              <Link href="/settings" title={`Model chosen in Settings: ${aiBadge.full}`}
-                className="inline-flex h-6 items-center gap-1.5 rounded-full bg-accent-500/10 px-2.5 font-mono text-mono-sm uppercase text-accent-700 transition-colors hover:bg-accent-500/15 dark:text-accent-400">
+              <button type="button" onClick={() => setSettingsOpen(true)}
+                title={`Model chosen in Settings: ${describeChoice(ai) ?? aiBadge}`}
+                className="hidden h-6 items-center gap-1.5 rounded-full bg-accent-500/10 px-2.5 font-mono text-mono-sm uppercase text-accent-700 transition-colors hover:bg-accent-500/15 sm:inline-flex dark:text-accent-400">
                 <span className="h-1.5 w-1.5 rounded-full bg-accent-500" aria-hidden="true" />
-                {aiBadge.short}
-              </Link>
-            )}
-            <HelpPanel />
-            {voice.enabled && (
-              <button
-                onClick={() => void voice.toggle()}
-                title="Switch to typing"
-                className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-xs font-medium text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-900 dark:hover:bg-ink-900 dark:hover:text-ink-100"
-              >
-                <Keyboard size={12} /> Type instead
+                {aiBadge}
               </button>
             )}
+            <HelpPanel />
+            <SettingsTrigger onClick={() => setSettingsOpen(true)} />
             <ThemeToggle />
             <button onClick={() => router.push("/dashboard")} aria-label="Leave interview"
               className="grid h-7 w-7 place-items-center rounded text-ink-400 hover:bg-ink-100 hover:text-ink-900 dark:hover:bg-ink-900 dark:hover:text-ink-100">
@@ -429,11 +538,30 @@ export default function Interview() {
       {/* composer */}
       <div className="shrink-0 border-t border-ink-200 bg-ink-50 dark:border-ink-800 dark:bg-ink-950">
         <div className="mx-auto max-w-[760px] space-y-3 px-6 py-4">
+          {(past.length > 0 || future.length > 0) && (
+            <div className="-ml-2.5 flex flex-wrap items-center gap-x-1 gap-y-1">
+              <button type="button" onClick={undo} disabled={!past.length || thinking}
+                aria-label="Undo your last answer" title="Take back your last answer and go back to that question (Ctrl+Z)"
+                className={HISTORY_BTN}>
+                <Undo2 size={13} aria-hidden="true" /> Undo
+              </button>
+              <button type="button" onClick={redo} disabled={!future.length || thinking}
+                aria-label="Redo the answer you took back" title="Put back the answer you took back (Ctrl+Shift+Z)"
+                className={HISTORY_BTN}>
+                <Redo2 size={13} aria-hidden="true" /> Redo
+              </button>
+              {future.length > 0 && !thinking && (
+                <span className="ml-1 text-xs text-ink-400 dark:text-ink-500">
+                  Answer again, or redo to keep what you had.
+                </span>
+              )}
+            </div>
+          )}
           {error && <ErrorState body={error} onRetry={() => setError(null)} />}
           <VoiceBar
-            phase={voice.phase} transcript={voice.transcript} error={voice.error}
-            remaining={voice.countdownRemaining} total={voice.countdownTotal} level={voice.level}
-            onCancel={voice.cancelCountdown} onStopListening={voice.stopListeningNow} onInterrupt={voice.interrupt}
+            phase={voice.phase} error={voice.error} level={voice.level}
+            onStopListening={voice.finish} onInterrupt={voice.interrupt}
+            onListen={() => (voice.enabled ? voice.listen() : void startVoice())}
           />
 
           {!done && canFinish && (
@@ -459,7 +587,7 @@ export default function Interview() {
             /* Voice is the default path here. Typing is the fallback. */
             <div className="py-1">
               <button
-                onClick={() => void voice.toggle()}
+                onClick={() => void startVoice()}
                 disabled={messages.length === 0}
                 className="group flex w-full items-center gap-4 rounded-lg border border-ink-300 bg-white px-5 py-4 text-left transition-colors hover:border-ink-900 disabled:opacity-40 dark:border-ink-700 dark:bg-ink-950 dark:hover:border-ink-300"
               >
@@ -486,26 +614,51 @@ export default function Interview() {
             <>
               <Textarea
                 ref={inputRef}
-                rows={3} value={draft} onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); }}
-                placeholder="Answer in your own words. If you are not sure or have not looked into it yet, saying so is a useful answer."
+                rows={3}
+                // While listening, the words appear here as they are heard.
+                value={voice.phase === "listening" && voice.transcript
+                  ? (draft.trim() ? `${draft.trimEnd()} ${voice.transcript}` : voice.transcript)
+                  : draft}
+                onChange={(e) => {
+                  // Typing mid-sentence takes over from the mic; nothing is lost.
+                  if (voice.phase === "listening") voice.pause();
+                  setDraft(e.target.value);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                  if (coarse.current && !(e.metaKey || e.ctrlKey)) return;
+                  e.preventDefault();
+                  void send();
+                }}
+                placeholder={voice.enabled
+                  ? "Speak, or type here. Your answer waits here until you press Enter."
+                  : "Answer in your own words. If you are not sure or have not looked into it yet, saying so is a useful answer."}
                 disabled={thinking || messages.length === 0}
                 aria-label="Your answer"
               />
               <div className="flex items-center justify-between gap-3">
-                {!voice.enabled && voice.supported ? (
+                {voice.enabled ? (
+                  /* In place of the big "Answer out loud" button: the way back out. */
                   <button
-                    onClick={() => void voice.toggle()}
+                    onClick={stopVoice}
+                    className="inline-flex h-10 items-center gap-2 rounded-full border border-ink-300 bg-white px-4 text-sm font-medium text-ink-800 transition-colors hover:border-ink-900 hover:text-ink-950 dark:border-ink-700 dark:bg-ink-950 dark:text-ink-200 dark:hover:border-ink-300"
+                  >
+                    <MicOff size={15} /> Stop voice mode
+                  </button>
+                ) : voice.supported ? (
+                  <button
+                    onClick={() => void startVoice()}
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-700 underline underline-offset-4 hover:text-ink-900 dark:text-ink-300 dark:hover:text-ink-100"
                   >
                     <Mic size={13} /> Switch to voice
                   </button>
-                ) : (
-                  <span className="hidden items-center gap-1 text-xs text-ink-400 sm:flex">
-                    <CornerDownLeft size={11} /> Cmd + Enter to send
-                  </span>
-                )}
-                <Button onClick={() => send()} disabled={(!draft.trim() && picked.length === 0) || thinking} loading={thinking} className="ml-auto">
+                ) : <span />}
+                <span className="ml-auto hidden items-center gap-1 text-xs text-ink-400 md:flex">
+                  <CornerDownLeft size={11} /> Enter to send &middot; Shift + Enter for a new line
+                </span>
+                <Button onClick={() => send()}
+                  disabled={(!draft.trim() && picked.length === 0 && !(voice.phase === "listening" && voice.transcript.trim())) || thinking}
+                  loading={thinking}>
                   {picked.length > 0 && draft.trim() ? "Send with selected" : "Send"}
                 </Button>
               </div>
@@ -513,6 +666,7 @@ export default function Interview() {
           )}
         </div>
       </div>
+      <SettingsPanel open={settingsOpen} onClose={closeSettings} />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button, Divider, Label, Field, Input, Logo, Select, Textarea, cn } from "@/components/ui";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { HelpPanel } from "@/components/Term";
+import { SettingsButton } from "@/components/SettingsPanel";
 import { saveSession } from "@/lib/api";
 import { DEMO_PROFILE } from "@/lib/mock-data";
 import type { StartupProfile, Stage } from "@/lib/types";
@@ -49,7 +50,7 @@ export default function Onboarding() {
     <div className="min-h-screen">
       <header className="flex items-center justify-between px-6 py-6">
         <Link href="/"><Logo size={24} /></Link>
-        <div className="flex items-center gap-3"><HelpPanel /><ThemeToggle /></div>
+        <div className="flex items-center gap-3"><HelpPanel /><SettingsButton /><ThemeToggle /></div>
       </header>
 
       <div className="mx-auto max-w-[560px] px-6 pb-24 pt-6">

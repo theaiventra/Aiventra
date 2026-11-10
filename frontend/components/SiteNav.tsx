@@ -8,6 +8,7 @@ import { quick } from "@/lib/motion";
 import { AccountButton, useAccount } from "./AccountButton";
 import { ThemeToggle } from "./ThemeToggle";
 import { HelpPanel } from "./Term";
+import { SettingsLink } from "@/components/SettingsPanel";
 import { Logo, cn } from "./ui";
 
 /**
@@ -97,6 +98,7 @@ export function SiteNav({
         <div className="flex items-center gap-1.5 justify-self-end">
           <div className="hidden items-center gap-1 sm:flex">
             <HelpPanel />
+            <SettingsLink />
             <ThemeToggle />
           </div>
           {!compact && <div className="hidden xl:block"><AccountButton /></div>}

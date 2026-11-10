@@ -1,14 +1,13 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { LogOut } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import {
-  Button, Divider, ErrorState, Label, Input, Select, Skeleton, cn,
-} from "@/components/ui";
-import { getModelInfo } from "@/lib/api";
-import {
-  EFFORT_LABEL, EFFORT_NOTE, hasChoice, loadAiChoice, saveAiChoice,
-  type AiChoice, type Effort, type ModelInfo, type ModelKey, type ModelOption,
-} from "@/lib/ai";
+import { AiModelSettings } from "@/components/AiModelSettings";
+import { Button, Divider, Label, Select, Skeleton, cn } from "@/components/ui";
+import { authEnabled, signOut, supabase } from "@/lib/supabase";
 
 function Row({ title, body, children }: { title: string; body: string; children?: React.ReactNode }) {
   return (
@@ -40,235 +39,68 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
   );
 }
 
-/** One role's model and effort. Empty means the server's default. */
-function ModelPicker({
-  name, options, efforts, model, effort, defaultModel, defaultEffort, onModel, onEffort,
-}: {
-  name: string;
-  options: ModelOption[];
-  efforts: Effort[];
-  model?: ModelKey;
-  effort?: Effort;
-  defaultModel: string;
-  defaultEffort: string;
-  onModel: (m?: ModelKey) => void;
-  onEffort: (e?: Effort) => void;
-}) {
-  const note = options.find((o) => o.key === model)?.note;
-  const levels: (Effort | undefined)[] = [undefined, ...efforts];
-  return (
-    <div className="space-y-4">
-      <div>
-        <Select aria-label={`${name} model`} value={model ?? ""}
-          onChange={(e) => onModel((e.target.value || undefined) as ModelKey | undefined)}>
-          <option value="">Server default ({defaultModel})</option>
-          {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-        </Select>
-        {note && <p className="mt-1.5 text-xs text-ink-500">{note}</p>}
-      </div>
-      <div>
-        <p className="label mb-2">Thinking effort</p>
-        <div role="radiogroup" aria-label={`${name} thinking effort`}
-          className="grid grid-cols-6 gap-0.5 rounded-full border border-ink-300 p-0.5 dark:border-ink-700">
-          {levels.map((lv) => {
-            const on = effort === lv;
-            return (
-              <button key={lv ?? "default"} type="button" role="radio" aria-checked={on}
-                onClick={() => onEffort(lv)}
-                className={cn(
-                  "h-7 rounded-full text-xs font-medium transition-colors duration-150",
-                  on ? "bg-ink-950 text-ink-50 dark:bg-ink-50 dark:text-ink-950"
-                     : "text-ink-600 hover:bg-ink-950/5 hover:text-ink-950 dark:text-ink-400 dark:hover:bg-white/5 dark:hover:text-ink-50"
-                )}>
-                {lv ? EFFORT_LABEL[lv] : "Default"}
-              </button>
-            );
-          })}
-        </div>
-        <p className="mt-1.5 text-xs text-ink-500">
-          {effort ? EFFORT_NOTE[effort]
-            : `Server default: ${EFFORT_LABEL[defaultEffort as Effort] ?? defaultEffort}.`}
-        </p>
-      </div>
-    </div>
-  );
-}
+/** Whoever is signed in on this browser, read from their own session.
+    Nothing here is typed in: a fixed name or address would show to every visitor.
+    Hidden entirely when accounts are not set up on this deployment. */
+function AccountSection() {
+  const router = useRouter();
+  const [who, setWho] = useState<{ ready: boolean; email: string | null; name: string }>(
+    { ready: false, email: null, name: "" });
 
-/** Which Claude model runs the interview, and how hard it thinks.
-    The choice lives in this browser and goes with every request; the server's
-    passcode decides whether it is honoured. */
-function AiModelSection() {
-  const [info, setInfo] = useState<ModelInfo | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const [choice, setChoice] = useState<AiChoice>({});
-  const [asking, setAsking] = useState(false);
-  const [passcode, setPasscode] = useState("");
-  const [checking, setChecking] = useState(false);
-  const [wrong, setWrong] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const savedTimer = useRef<ReturnType<typeof setTimeout>>();
-
-  const load = useCallback(async () => {
-    setFailed(null);
-    const c = loadAiChoice();
-    setChoice(c);
-    try {
-      setInfo(await getModelInfo(c.passcode));
-    } catch (e) {
-      setFailed(e instanceof Error ? e.message : "Could not reach the server.");
-    }
+  useEffect(() => {
+    const sb = supabase();
+    if (!sb) return;
+    const read = (s: Session | null) => {
+      const meta = (s?.user.user_metadata ?? {}) as Record<string, unknown>;
+      setWho({ ready: true, email: s?.user.email ?? null,
+               name: String(meta.full_name ?? meta.name ?? "") });
+    };
+    sb.auth.getSession().then(({ data }) => read(data.session));
+    const { data } = sb.auth.onAuthStateChange((_e, s) => read(s));
+    return () => data.subscription.unsubscribe();
   }, []);
-  useEffect(() => { void load(); }, [load]);
 
-  const canChoose = !!info && (info.mode === "open" || info.unlocked);
-  const stale = !!info && !canChoose && hasChoice(choice);
+  if (!authEnabled) return null;
 
-  function store(next: AiChoice) {
-    setChoice(next);
-    saveAiChoice(next);
-    setSaved(true);
-    clearTimeout(savedTimer.current);
-    savedTimer.current = setTimeout(() => setSaved(false), 2200);
-  }
-
-  async function unlock(e: React.FormEvent) {
-    e.preventDefault();
-    const code = passcode.trim();
-    if (!code) return;
-    setChecking(true);
-    setWrong(false);
-    try {
-      const i = await getModelInfo(code);
-      if (i.unlocked) {
-        setInfo(i);
-        store({ ...choice, passcode: code });
-        setAsking(false);
-        setPasscode("");
-      } else {
-        setWrong(true);
-      }
-    } catch (err) {
-      setFailed(err instanceof Error ? err.message : "Could not reach the server.");
-    } finally {
-      setChecking(false);
-    }
-  }
-
-  function lock() {
-    saveAiChoice({});
-    setChoice({});
-    void load();
+  async function leave() {
+    await signOut();
+    router.push("/");
   }
 
   return (
-    <div className="mt-12">
-      <div className="flex items-baseline justify-between gap-3">
-        <Label>AI model</Label>
-        <span aria-live="polite"
-          className={cn("label transition-opacity duration-300", saved ? "opacity-100" : "opacity-0")}>
-          Saved &middot; applies from the next question
-        </span>
-      </div>
+    <div className="mt-10">
+      <Label>Account</Label>
       <Divider className="mt-3" />
-
-      {!info && !failed && (
-        <div className="space-y-3 py-6">
-          <Skeleton className="h-5 w-48" />
-          <Skeleton className="h-10 w-full max-w-md" />
-        </div>
-      )}
-      {failed && (
-        <div className="py-6">
-          <ErrorState title="Could not load the model settings" body={failed} onRetry={() => void load()} />
-        </div>
-      )}
-
-      {info && (
-        <div className="divide-y divide-ink-200 dark:divide-ink-800">
-          {stale && (
-            <div className="py-6">
-              <div className="border-l-2 border-amber-600 py-1 pl-4">
-                <p className="text-sm font-medium text-ink-950 dark:text-ink-50">
-                  The saved model choice is no longer accepted
-                </p>
-                <p className="mt-1 text-sm text-ink-600 dark:text-ink-400">
-                  Interviews in this browser will stop with an error until you enter the
-                  passcode again or clear the choice.
-                </p>
-                <Button size="sm" variant="secondary" className="mt-3" onClick={lock}>
-                  Clear the choice
-                </Button>
+      <div className="divide-y divide-ink-200 dark:divide-ink-800">
+        {!who.ready ? (
+          <div className="py-6"><Skeleton className="h-10 w-full max-w-md" /></div>
+        ) : who.email ? (
+          <Row title="Signed in as" body="Your reports and interview history are saved to this account.">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                {who.name && <p className="truncate text-sm font-medium text-ink-950 dark:text-ink-50">{who.name}</p>}
+                <p className="truncate text-sm text-ink-600 dark:text-ink-400">{who.email}</p>
               </div>
+              <Button variant="secondary" size="sm" icon={<LogOut size={13} />} onClick={() => void leave()}>
+                Sign out
+              </Button>
             </div>
-          )}
-
-          <Row title="Interviewer & report"
-            body="Writes every question, each follow-up and the full report.">
-            {canChoose ? (
-              <ModelPicker name="Interviewer" options={info.models} efforts={info.efforts}
-                model={choice.model} effort={choice.modelEffort}
-                defaultModel={info.defaults.model} defaultEffort={info.defaults.effort}
-                onModel={(m) => store({ ...choice, model: m })}
-                onEffort={(e) => store({ ...choice, modelEffort: e })} />
-            ) : (
-              <p className="pt-1 text-sm text-ink-700 dark:text-ink-300">
-                {info.defaults.model}
-                <span className="text-ink-400"> &middot; {EFFORT_LABEL[info.defaults.effort as Effort] ?? info.defaults.effort} effort</span>
-              </p>
-            )}
           </Row>
-
-          <Row title="Answer checker"
-            body="Judges each answer and decides whether to follow up. It runs after every answer, so a slower model here slows every turn.">
-            {canChoose ? (
-              <ModelPicker name="Answer checker" options={info.models} efforts={info.efforts}
-                model={choice.checker} effort={choice.checkerEffort}
-                defaultModel={info.defaults.checker} defaultEffort={info.defaults.effort}
-                onModel={(m) => store({ ...choice, checker: m })}
-                onEffort={(e) => store({ ...choice, checkerEffort: e })} />
-            ) : (
-              <p className="pt-1 text-sm text-ink-700 dark:text-ink-300">
-                {info.defaults.checker}
-                <span className="text-ink-400"> &middot; {EFFORT_LABEL[info.defaults.effort as Effort] ?? info.defaults.effort} effort</span>
-              </p>
-            )}
+        ) : (
+          <Row title="Not signed in" body="Sign in to save your reports and pick up where you left off.">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href="/login"
+                className="inline-flex h-10 items-center rounded-full bg-ink-950 px-5 text-sm font-medium text-ink-50 hover:bg-ink-800 dark:bg-ink-50 dark:text-ink-950 dark:hover:bg-white">
+                Sign in
+              </Link>
+              <Link href="/signup"
+                className="inline-flex h-10 items-center rounded-full px-5 text-sm font-medium text-ink-600 hover:bg-ink-950/5 hover:text-ink-950 dark:text-ink-400 dark:hover:bg-white/5 dark:hover:text-ink-50">
+                Create account
+              </Link>
+            </div>
           </Row>
-
-          {!canChoose && info.mode === "passcode" && (
-            <Row title="Change the model"
-              body="Limited to the team. The passcode unlocks it in this browser only.">
-              {asking ? (
-                <form onSubmit={unlock} className="space-y-2">
-                  <div className="flex gap-2">
-                    <Input type="password" autoComplete="off" autoFocus aria-label="Passcode"
-                      placeholder="Passcode" value={passcode}
-                      onChange={(e) => { setPasscode(e.target.value); setWrong(false); }} />
-                    <Button type="submit" loading={checking} disabled={!passcode.trim()}>Unlock</Button>
-                  </div>
-                  {wrong && <p className="text-xs text-rose-700 dark:text-rose-400">That passcode is not right.</p>}
-                </form>
-              ) : (
-                <Button variant="secondary" onClick={() => setAsking(true)}>Enter passcode</Button>
-              )}
-            </Row>
-          )}
-
-          {canChoose && (
-            <Row title="Reset"
-              body="Back to the server's defaults. Choices are saved in this browser only.">
-              <div className="flex flex-wrap items-center gap-2">
-                <Button variant="secondary" disabled={!hasChoice(choice)}
-                  onClick={() => store({ passcode: choice.passcode })}>
-                  Use server defaults
-                </Button>
-                {info.mode === "passcode" && (
-                  <Button variant="ghost" onClick={lock}>Lock this browser</Button>
-                )}
-              </div>
-            </Row>
-          )}
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
@@ -283,18 +115,7 @@ export default function Settings() {
       <h1 className="text-h1 font-medium text-ink-900 dark:text-ink-50">Settings</h1>
       <p className="mt-1.5 text-sm text-ink-600 dark:text-ink-400">Account, interview behaviour and your data.</p>
 
-      <div className="mt-10">
-        <Label>Account</Label>
-        <Divider className="mt-3" />
-        <div className="divide-y divide-ink-200 dark:divide-ink-800">
-          <Row title="Email" body="Used to sign in and to send your reports.">
-            <Input defaultValue="nehaiitd@gmail.com" type="email" />
-          </Row>
-          <Row title="Display name" body="Shown on reports you share.">
-            <Input defaultValue="Ojus Gupta" />
-          </Row>
-        </div>
-      </div>
+      <AccountSection />
 
       <div className="mt-12">
         <Label>Interview</Label>
@@ -322,7 +143,9 @@ export default function Settings() {
         </div>
       </div>
 
-      <AiModelSection />
+      <div className="mt-12">
+        <AiModelSettings />
+      </div>
 
       <div className="mt-12">
         <Label>Data</Label>
