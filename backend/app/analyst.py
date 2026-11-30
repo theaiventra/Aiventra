@@ -1,5 +1,5 @@
 """
-Report generation. Five independent calls fan out CONCURRENTLY — they all depend
+Report generation. Independent calls fan out CONCURRENTLY — they all depend
 on the transcript, not on each other, so sequencing them would only add latency.
 
 Every piece of generated prose then passes the anti-fabrication gates before it
@@ -13,7 +13,8 @@ from datetime import datetime, timezone
 
 from .models import (
     Alternative, BusinessModelBlock, CategoryScore, Channel, ChecklistItem,
-    AreaState, Competitor, CompetitiveIntelligence, ExecutiveSummary, GoToMarket,
+    AreaState, Competitor, CompetitiveIntelligence, CompetitivePosition,
+    ExecutiveSummary, GoToMarket,
     InvestorPerspective,
     LiveIntelligence, MarketIntelligence,
     InvestorQuestion, MarketCard, Milestone, ProblemValidation, Report, Risk,
@@ -30,7 +31,7 @@ log = logging.getLogger("aiventra.analyst")
 CATEGORIES = [(k, rubric.RUBRICS[k]["label"]) for k in rubric.CATEGORY_KEYS]
 
 MARKET_CARDS = [
-    ("size", "Market size"), ("growth", "Growth"), ("audience", "Target audience"),
+    ("size", "Market size (TAM)"), ("growth", "Market growth"), ("audience", "Target segment"),
     ("trends", "Trends"), ("opportunity", "Opportunities"), ("risks", "Market risks"),
 ]
 
@@ -106,8 +107,16 @@ Return JSON:
    "reason":"<max 12 words>","confidence":"high|medium|low",
    "detail":"<2-4 sentences: which band and WHY, quoting what they said or did not say>",
    "evidence":"<max 10 words, what evidence exists or is absent>"}} ... one for each of: {keys}],
- "executive": {{"strengths":["<4 full sentences>"],"risks":["<4 full sentences>"],"nextSteps":["<4 full sentences>"]}}}}""",
-                    ctx, 3000)
+ "executive": {{
+   "strengths":["<the 5 biggest strengths, strongest first, full sentences>"],
+   "weaknesses":["<the 5 biggest weaknesses in the business as it stands today, most serious first, full sentences>"],
+   "risks":["<4 critical risks: things that could stop this from succeeding even if the founder executes well, full sentences>"],
+   "nextSteps":["<5 recommended actions in priority order, the most important first, each one sentence that starts with a verb>"]}}}}
+
+A weakness is something missing or thin today (no customer conversations, no pricing test).
+A critical risk is something that could go wrong later (a free substitute, a customer who cannot pay).
+Do not repeat the same point in both lists.""",
+                    ctx, 3800)
 
 
 async def _problem_market(ctx: str) -> dict:
@@ -115,7 +124,7 @@ async def _problem_market(ctx: str) -> dict:
     return await _j(f"""Return JSON with two things.
 
 1. "problem": {{"statement":"<the problem as they stated it>",
-   "urgency":{{"level":"<3-5 words>","body":"<2-3 sentences>","tone":"good|caution|risk"}},
+   "urgency":{{"level":"<the pain level in 3-5 words>","body":"<2-3 sentences: how painful this is for the customer and what it costs them today>","tone":"good|caution|risk"}},
    "frequency":{{"level":"<3-5 words>","body":"<2-3 sentences>","tone":"..."}},
    "evidenceStrength":{{"level":"<3-5 words>","body":"<2-3 sentences>","tone":"..."}},
    "alternatives":[{{"name":"<how founders solve this today>","body":"<2 sentences>","tone":"..."}} x3-4],
@@ -130,13 +139,21 @@ async def _competition(ctx: str) -> dict:
     """The recalled competitor list. Superseded by competitors.py when a search
     key is configured; this is the fallback, and it still has to name the free
     substitute, because that is the comparison a founder actually faces."""
-    return await _j("""Return JSON with one thing.
+    return await _j("""Return JSON with three things.
 
-"competitors": 4-5 items. MUST include ChatGPT or the closest free substitute as one of them.
+1. "competitors": 4-6 items. MUST include ChatGPT or the closest free substitute as one of them.
+   Include at least one direct competitor (does the same job the same way) and at least one
+   indirect competitor (solves the same problem a different way).
    {"name":"...","type":"direct|indirect|substitute","position":"<5-8 words>",
     "strengths":"<1-2 sentences>","weaknesses":"<1-2 sentences>",
     "differentiation":"<what this startup does differently>","opportunity":"<1 sentence>",
-    "threat":"critical|high|medium|low"}""", ctx, 1800)
+    "threat":"critical|high|medium|low"}
+
+2. "advantages": 3-4 full sentences. Where THIS startup is stronger than the alternatives above,
+   using only what the founder said. An advantage nobody has tested yet must say so.
+
+3. "weaknesses": 3-4 full sentences. Where the alternatives above are stronger than THIS startup
+   today: price, trust, reach, features, or the customer already using them.""", ctx, 2400)
 
 
 async def _model_gtm(ctx: str) -> dict:
@@ -151,21 +168,29 @@ async def _model_gtm(ctx: str) -> dict:
    Each string 2-3 sentences. Be concrete about who pays and what it costs to serve them.
 
 2. "gtm": {"channels":[{"name":"...","body":"<2 sentences>","tone":"good|caution|risk"} x4-5],
-   "acquisition":"...","sales":"...","marketing":"...","earlyAdopters":"...",
+   "acquisition":"<how the first customers are won and what each one costs in time or money>",
+   "distribution":"<how the product physically reaches the customer: the app store, a website, a partner, a campus, a sales visit>",
+   "sales":"...","marketing":"...","earlyAdopters":"...",
+   "marketingRisks":["<3-4 ways the plan to reach customers could fail, full sentences>"],
    "recommendations":["<4 items>"]}
-   Name the ONE channel to start with and why, not a list of possibilities.""", ctx, 3000)
+   Name the ONE channel to start with and why, not a list of possibilities.""", ctx, 3400)
 
 
 async def _risks_swot(ctx: str) -> dict:
     return await _j("""Return JSON with two things.
 
-1. "risks": 6-8 items ordered most severe first.
-   {"title":"<4-8 words>","severity":"critical|high|medium|low",
+1. "risks": 8 items ordered most severe first. Cover all four categories, at least one each:
+   business  = money, pricing, demand, who pays
+   technical = building the product and keeping it running
+   market    = competitors, timing, customers or rules changing
+   execution = the team, time, focus and the order things get done
+   {"title":"<4-8 words>","category":"business|technical|market|execution",
+    "severity":"critical|high|medium|low",
     "description":"<1-2 sentences>","whyItMatters":"<2-3 sentences>","mitigation":"<2-3 sentences, concrete and cheap>"}
 
 2. "swot": {"strengths":["<5 items>"],"weaknesses":["<5 items>"],
    "opportunities":["<5 items>"],"threats":["<5 items>"]}
-   SWOT items are short phrases, not sentences.""", ctx, 3000)
+   SWOT items are short phrases, not sentences.""", ctx, 3400)
 
 
 async def _investor(ctx: str) -> dict:
@@ -177,16 +202,36 @@ async def _investor(ctx: str) -> dict:
    "milestones":[{"title":"...","timeframe":"<e.g. 2 weeks>","body":"<1-2 sentences>"} x4],
    "recommendation":"<3-4 sentences, what you would actually do>"}
 
-2. "questions": 12 items, the hardest questions THIS startup will face.
-   {"category":"<one word>","question":"<in an investor's voice>",
-    "why":"<1-2 sentences on why they ask it>","goodAnswer":"<1-2 sentences>"}
-
-3. "roadmap": 8 items over 90 days, cheapest disconfirming test first.
+2. "roadmap": 8 items over 90 days, cheapest disconfirming test first.
    {"week":"<e.g. Week 1>","title":"...","body":"<1-2 sentences>",
     "priority":"critical|high|medium|low","impact":"high|medium|low",
     "difficulty":"low|medium|high","owner":"Founder"}
 
-4. "checklist": 10-12 items {"label":"<a concrete action>","group":"<This week|Next two weeks|Before more building>"}""",
+3. "checklist": 10-12 items {"label":"<a concrete action>","group":"<This week|Next two weeks|Before more building>"}""",
+                    ctx, 3400)
+
+
+QUESTION_COUNT = 20
+
+
+async def _questions(ctx: str) -> dict:
+    """The questions an investor will ask, in a call of their own.
+
+    Twenty questions, each with the reason behind it and what a strong answer
+    contains, is the longest list in the report. It used to share one call with
+    the investor verdict, the roadmap and the checklist. A reply cut off part-way
+    through that list was unreadable JSON, and all four sections were lost
+    together."""
+    return await _j(f"""You are a tier-1 seed VC partner preparing for a meeting with this founder. Return JSON.
+
+"questions": exactly {QUESTION_COUNT} items. The toughest questions THIS startup will face, hardest first.
+   Spread them across the weak points in the transcript: evidence for the problem, the customer,
+   market size, competition and free substitutes, how it makes money, pricing, reaching customers,
+   the product, the team, early results and the biggest risks.
+   Every question must be about this startup. A question that could be put to any startup
+   ("What is your business model?") does not belong.
+   {{"category":"<one or two words>","question":"<in an investor's voice, one sentence>",
+    "why":"<one sentence on why they ask it>","goodAnswer":"<one sentence on what a strong answer contains>"}}""",
                     ctx, 4000)
 
 
@@ -254,6 +299,7 @@ def _score_for(key: str, label: str, raw: dict, c) -> CategoryScore:
 
 TONES = ("good", "caution", "risk")
 SEVS = ("critical", "high", "medium", "low")
+RISK_CATEGORIES = ("business", "technical", "market", "execution")
 
 
 async def _live(profile: StartupProfile, transcript: list[Turn]):
@@ -287,10 +333,10 @@ async def _competitive(profile: StartupProfile, transcript: list[Turn]):
 async def build_report(profile: StartupProfile, transcript: list[Turn],
                        checklist: Optional[list[AreaState]] = None) -> Report:
     ctx = _ctx(profile, transcript)
-    scores_d, pm_d, comp_d, mg_d, rs_d, inv_d, competitive, market_research, live = \
+    scores_d, pm_d, comp_d, mg_d, rs_d, inv_d, q_d, competitive, market_research, live = \
         await asyncio.gather(
             _scores(ctx), _problem_market(ctx), _competition(ctx), _model_gtm(ctx),
-            _risks_swot(ctx), _investor(ctx),
+            _risks_swot(ctx), _investor(ctx), _questions(ctx),
             _competitive(profile, transcript),
             _market_research(profile, transcript, checklist or []),
             _live(profile, transcript),
@@ -325,9 +371,10 @@ async def build_report(profile: StartupProfile, transcript: list[Turn],
 
     ex = scores_d.get("executive") or {}
     executive = ExecutiveSummary(
-        strengths=clist(ex.get("strengths"), 4),
+        strengths=clist(ex.get("strengths"), 5),
+        weaknesses=clist(ex.get("weaknesses"), 5),
         risks=clist(ex.get("risks"), 4),
-        nextSteps=alist(ex.get("nextSteps"), 4),
+        nextSteps=alist(ex.get("nextSteps"), 5),
     )
 
     p = pm_d.get("problem") or {}
@@ -380,6 +427,13 @@ async def build_report(profile: StartupProfile, transcript: list[Turn],
         merged += [c for c in comp_list if c.name.lower() not in seen_r]
         comp_list = merged[:8]
 
+    # The startup's own standing against that list. Assessment, so it goes
+    # through the same gate as every other claim about the business.
+    position = CompetitivePosition(
+        advantages=clist(comp_d.get("advantages"), 4),
+        weaknesses=clist(comp_d.get("weaknesses"), 4),
+    )
+
     bm = cmg_d.get("businessModel") or {}
     business = BusinessModelBlock(
         revenue=c(bm.get("revenue")), pricing=c(bm.get("pricing")), margins=c(bm.get("margins")),
@@ -394,14 +448,17 @@ async def build_report(profile: StartupProfile, transcript: list[Turn],
                     tone=_pick(ch.get("tone"), TONES, "caution"))
             for ch in (g.get("channels") or [])[:5] if isinstance(ch, dict)
         ],
-        acquisition=c(g.get("acquisition")), sales=c(g.get("sales")),
+        acquisition=c(g.get("acquisition")), distribution=c(g.get("distribution")),
+        sales=c(g.get("sales")),
         marketing=c(g.get("marketing")), earlyAdopters=c(g.get("earlyAdopters")),
+        marketingRisks=clist(g.get("marketingRisks"), 4),
         recommendations=alist(g.get("recommendations"), 4),
     )
 
     risks = [
         Risk(id=f"r{i+1}", title=str(x.get("title", ""))[:120] or "Risk",
              severity=_pick(x.get("severity"), SEVS, "medium"),
+             category=_pick(str(x.get("category", "")).strip().lower(), RISK_CATEGORIES, "business"),
              description=c(x.get("description")), whyItMatters=c(x.get("whyItMatters")),
              mitigation=a(x.get("mitigation")))
         for i, x in enumerate((rs_d.get("risks") or [])[:8]) if isinstance(x, dict)
@@ -427,11 +484,22 @@ async def build_report(profile: StartupProfile, transcript: list[Turn],
         recommendation=a(iv.get("recommendation")),
     )
 
-    questions = [
-        InvestorQuestion(question=str(q.get("question", ""))[:300], why=c(q.get("why")),
-                         goodAnswer=a(q.get("goodAnswer")), category=str(q.get("category", "General"))[:24])
-        for q in (inv_d.get("questions") or [])[:12] if isinstance(q, dict) and q.get("question")
-    ]
+    # The same question worded twice is a wasted slot, so keep the first of each.
+    questions: list[InvestorQuestion] = []
+    asked: set[str] = set()
+    for q in (q_d.get("questions") or []):
+        if not isinstance(q, dict):
+            continue
+        text = " ".join(str(q.get("question") or "").split())[:300]
+        key = "".join(ch for ch in text.lower() if ch.isalnum())
+        if not text or key in asked:
+            continue
+        asked.add(key)
+        questions.append(InvestorQuestion(
+            question=text, why=c(q.get("why")), goodAnswer=a(q.get("goodAnswer")),
+            category=str(q.get("category") or "General")[:24]))
+        if len(questions) == QUESTION_COUNT:
+            break
 
     roadmap = [
         RoadmapItem(id=f"m{i+1}", week=str(x.get("week", ""))[:24], title=str(x.get("title", ""))[:120],
@@ -454,7 +522,7 @@ async def build_report(profile: StartupProfile, transcript: list[Turn],
         createdAt=datetime.now(timezone.utc).strftime("%d %B %Y"),
         overall=overall, headline=c(scores_d.get("headline")) or _headline_from(profile),
         scores=scores, executive=executive, problem=problem, market=market,
-        competitors=comp_list, competitive=competitive,
+        competitors=comp_list, competitive=competitive, competitivePosition=position,
         marketResearch=market_research, live=live, businessModel=business, gtm=gtm, risks=risks,
         swot=swot, investor=investor, questions=questions, roadmap=roadmap, checklist=checklist,
     )

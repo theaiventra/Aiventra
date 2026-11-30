@@ -599,6 +599,13 @@ class CompetitiveIntelligence(BaseModel):
     sources: list[Source] = []
 
 
+class CompetitivePosition(BaseModel):
+    """Where this startup stands against the alternatives: what it does better,
+    and what the alternatives do better today."""
+    advantages: list[str] = []
+    weaknesses: list[str] = []
+
+
 class BusinessModelBlock(BaseModel):
     revenue: str = ""
     pricing: str = ""
@@ -618,16 +625,26 @@ class Channel(BaseModel):
 class GoToMarket(BaseModel):
     channels: list[Channel] = []
     acquisition: str = ""
+    """How the product actually gets into the customer's hands."""
+    distribution: str = ""
     sales: str = ""
     marketing: str = ""
     earlyAdopters: str = ""
+    """Ways the plan to reach customers could fail."""
+    marketingRisks: list[str] = []
     recommendations: list[str] = []
+
+
+RiskCategory = Literal["business", "technical", "market", "execution"]
 
 
 class Risk(BaseModel):
     id: str
     title: str
     severity: Severity = "medium"
+    """Which kind of risk this is, so the report can group them. Reports saved
+    before this field existed load as "business"."""
+    category: RiskCategory = "business"
     description: str = ""
     whyItMatters: str = ""
     mitigation: str = ""
@@ -680,7 +697,10 @@ class ChecklistItem(BaseModel):
 
 
 class ExecutiveSummary(BaseModel):
+    """The front page: top strengths, top weaknesses, the risks that could stop
+    this succeeding, and the recommended actions in priority order."""
     strengths: list[str] = []
+    weaknesses: list[str] = []
     risks: list[str] = []
     nextSteps: list[str] = []
 
@@ -698,6 +718,7 @@ class Report(BaseModel):
     market: list[MarketCard] = []
     competitors: list[Competitor] = []
     competitive: CompetitiveIntelligence = CompetitiveIntelligence()
+    competitivePosition: CompetitivePosition = CompetitivePosition()
     marketResearch: MarketIntelligence = MarketIntelligence()
     live: LiveIntelligence = LiveIntelligence()
     plan: DecisionPlan = DecisionPlan()

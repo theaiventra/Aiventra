@@ -199,6 +199,12 @@ export interface CompetitiveIntelligence {
   sources: Source[];
 }
 
+/** Where this startup stands against the alternatives. */
+export interface CompetitivePosition {
+  advantages: string[];
+  weaknesses: string[];
+}
+
 export interface BusinessModel {
   revenue: string;
   pricing: string;
@@ -212,16 +218,24 @@ export interface BusinessModel {
 export interface GoToMarket {
   channels: { name: string; body: string; tone: Tone }[];
   acquisition: string;
+  /** How the product gets into the customer's hands. Absent on older reports. */
+  distribution?: string;
   sales: string;
   marketing: string;
   earlyAdopters: string;
+  /** Ways the plan to reach customers could fail. Absent on older reports. */
+  marketingRisks?: string[];
   recommendations: string[];
 }
+
+export type RiskCategory = "business" | "technical" | "market" | "execution";
 
 export interface Risk {
   id: string;
   title: string;
   severity: Severity;
+  /** Absent on reports saved before risks were grouped by kind. */
+  category?: RiskCategory;
   description: string;
   whyItMatters: string;
   mitigation: string;
@@ -277,13 +291,18 @@ export interface FullReport {
   scores: CategoryScore[];
   executive: {
     strengths: string[];
+    /** Absent on reports saved before the summary carried weaknesses. */
+    weaknesses?: string[];
+    /** The critical risks: what could stop this succeeding. */
     risks: string[];
+    /** Recommended actions, most important first. */
     nextSteps: string[];
   };
   problem: ProblemValidation;
   market: MarketCard[];
   competitors: Competitor[];
   competitive?: CompetitiveIntelligence;
+  competitivePosition?: CompetitivePosition;
   marketResearch?: MarketIntelligence;
   live?: LiveIntelligence;
   plan?: DecisionPlan;

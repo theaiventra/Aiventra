@@ -3,7 +3,7 @@ import { Check, CheckCircle2, Copy, Download, Globe, Info, Link as LinkIcon, Sha
 import { useMemo, useState } from "react";
 import type {
   BusinessModel, CategoryScore, ChecklistItem, Competitor, CompetitiveIntelligence,
-  DecisionPlan,
+  CompetitivePosition, DecisionPlan,
   FullReport, GoToMarket,
   InvestorPerspective, InvestorQuestion, LiveIntelligence, MarketCard,
   MarketIntelligence,
@@ -24,25 +24,46 @@ function Dot({ className }: { className: string }) {
 
 /* ---------- executive ---------- */
 export function Executive({ data }: { data: FullReport["executive"] }) {
+  // Weaknesses are missing from reports saved before the summary carried them,
+  // so an empty column is dropped rather than shown as a bare heading.
   const cols = [
-    { t: "Biggest strengths", items: data.strengths, dot: "bg-emerald-600" },
-    { t: "Biggest risks", items: data.risks, dot: "bg-rose-600" },
-    { t: "Do these first", items: data.nextSteps, dot: "bg-ink-900 dark:bg-ink-100" },
-  ];
+    { t: "Top strengths", items: data.strengths, dot: TONE.good.dot },
+    { t: "Top weaknesses", items: data.weaknesses ?? [], dot: TONE.caution.dot },
+    { t: "Critical risks", items: data.risks, dot: TONE.risk.dot },
+  ].filter((c) => c.items.length);
   return (
-    <Stagger className="grid gap-x-8 gap-y-12 md:grid-cols-3" gap={0.08}>
-      {cols.map((c, ci) => (
-        <StaggerItem key={c.t}>
-          <div className="flex items-baseline gap-3">
-            <Index n={ci + 1} />
-            <Label>{c.t}</Label>
-          </div>
-          <ul className={cn(list, "mt-4")}>
-            {c.items.map((t, i) => <li key={i} className={bullet}><Dot className={c.dot} />{t}</li>)}
-          </ul>
-        </StaggerItem>
-      ))}
-    </Stagger>
+    <div className="space-y-12">
+      <Stagger
+        className={cn("grid gap-x-8 gap-y-12", cols.length > 2 ? "md:grid-cols-3" : "md:grid-cols-2")}
+        gap={0.08}
+      >
+        {cols.map((c, ci) => (
+          <StaggerItem key={c.t}>
+            <div className="flex items-baseline gap-3">
+              <Index n={ci + 1} />
+              <Label>{c.t}</Label>
+            </div>
+            <ul className={cn(list, "mt-4")}>
+              {c.items.map((t, i) => <li key={i} className={bullet}><Dot className={c.dot} />{t}</li>)}
+            </ul>
+          </StaggerItem>
+        ))}
+      </Stagger>
+
+      {!!data.nextSteps.length && (
+        <div>
+          <Label>Recommended actions, in priority order</Label>
+          <ol className="mt-4 divide-y divide-ink-200 dark:divide-ink-800">
+            {data.nextSteps.map((t, i) => (
+              <li key={i} className="grid gap-1 py-4 first:pt-0 last:pb-0 sm:grid-cols-[110px_1fr] sm:gap-6">
+                <span className="label pt-0.5">Priority {i + 1}</span>
+                <span className="measure text-sm leading-relaxed text-ink-800 dark:text-ink-200">{t}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -98,7 +119,7 @@ export function Scores({ scores }: { scores: CategoryScore[] }) {
 /* ---------- problem ---------- */
 export function Problem({ data }: { data: ProblemValidation }) {
   const blocks = [
-    { label: "Urgency", v: data.urgency }, { label: "Frequency", v: data.frequency },
+    { label: "Pain level", v: data.urgency }, { label: "Frequency", v: data.frequency },
     { label: "Evidence strength", v: data.evidenceStrength },
   ];
   return (
@@ -118,7 +139,7 @@ export function Problem({ data }: { data: ProblemValidation }) {
       </div>
 
       <div>
-        <Label>How founders solve this today</Label>
+        <Label>Existing alternatives</Label>
         <div className="mt-3 divide-y divide-ink-200 dark:divide-ink-800">
           {data.alternatives.map((a) => (
             <div key={a.name} className="flex gap-3 py-3 first:pt-0">
@@ -578,8 +599,18 @@ function Sources({ items }: { items?: Source[] }) {
   );
 }
 
-export function Competition({ rows, intel }: { rows: Competitor[]; intel?: CompetitiveIntelligence }) {
+const COMPETITOR_GROUPS: { type: Competitor["type"]; title: string }[] = [
+  { type: "direct", title: "Direct competitors" },
+  { type: "indirect", title: "Indirect competitors" },
+  { type: "substitute", title: "What customers use instead" },
+];
+
+export function Competition({
+  rows, intel, position,
+}: { rows: Competitor[]; intel?: CompetitiveIntelligence; position?: CompetitivePosition }) {
   const researched = intel?.researched ?? false;
+  const advantages = position?.advantages ?? [];
+  const weaknesses = position?.weaknesses ?? [];
   return (
     <div className="space-y-7">
       {intel?.summary && (
@@ -614,8 +645,15 @@ export function Competition({ rows, intel }: { rows: Competitor[]; intel?: Compe
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-ink-200 dark:divide-ink-800">
-            {rows.map((c) => (
+          {COMPETITOR_GROUPS.map((g) => {
+            const items = rows.filter((c) => c.type === g.type);
+            if (!items.length) return null;
+            return (
+          <tbody key={g.type} className="divide-y divide-ink-200 dark:divide-ink-800">
+            <tr>
+              <td colSpan={5} className="label pb-2 pt-7">{g.title} · {items.length}</td>
+            </tr>
+            {items.map((c) => (
               <tr key={c.name} className="align-top">
                 <td className="py-4 pr-6">
                   <p className="font-medium text-ink-900 dark:text-ink-100">{c.name}</p>
@@ -651,8 +689,31 @@ export function Competition({ rows, intel }: { rows: Competitor[]; intel?: Compe
               </tr>
             ))}
           </tbody>
+            );
+          })}
         </table>
       </div>
+
+      {(advantages.length > 0 || weaknesses.length > 0) && (
+        <div className="grid gap-9 pt-2 lg:grid-cols-2">
+          {advantages.length > 0 && (
+            <div>
+              <Label>Your competitive advantages</Label>
+              <ul className={cn(list, "mt-3")}>
+                {advantages.map((t, i) => <li key={i} className={bullet}><Dot className={TONE.good.dot} />{t}</li>)}
+              </ul>
+            </div>
+          )}
+          {weaknesses.length > 0 && (
+            <div>
+              <Label>Where the competition is stronger</Label>
+              <ul className={cn(list, "mt-3")}>
+                {weaknesses.map((t, i) => <li key={i} className={bullet}><Dot className={TONE.risk.dot} />{t}</li>)}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -781,12 +842,12 @@ export function Edge({ data }: { data: CompetitiveIntelligence }) {
 }
 
 /* ---------- model + gtm ---------- */
-function DefList({ rows }: { rows: { label: string; body: string }[] }) {
+function DefList({ rows }: { rows: { label: string; body?: string }[] }) {
   return (
     <dl className="divide-y divide-ink-200 dark:divide-ink-800">
-      {rows.map((r) => (
+      {rows.filter((r) => r.body).map((r) => (
         <div key={r.label} className="grid gap-1 py-4 first:pt-0 sm:grid-cols-[180px_1fr] sm:gap-6">
-          <dt className="eyebrow pt-0.5">{r.label}</dt>
+          <dt className="label pt-0.5">{r.label}</dt>
           <dd className="measure text-sm leading-relaxed text-ink-600 dark:text-ink-300">{r.body}</dd>
         </div>
       ))}
@@ -798,7 +859,7 @@ export function Model({ data }: { data: BusinessModel }) {
   return (
     <div className="space-y-9">
       <DefList rows={[
-        { label: "Revenue", body: data.revenue }, { label: "Pricing", body: data.pricing },
+        { label: "Revenue model", body: data.revenue }, { label: "Pricing", body: data.pricing },
         { label: "Margins", body: data.margins }, { label: "Scalability", body: data.scalability },
         { label: "Recurring revenue", body: data.recurring },
       ]} />
@@ -830,52 +891,110 @@ export function Gtm({ data }: { data: GoToMarket }) {
         ))}
       </div>
       <DefList rows={[
-        { label: "Customer acquisition", body: data.acquisition }, { label: "Sales", body: data.sales },
+        { label: "Customer acquisition", body: data.acquisition },
+        { label: "Distribution", body: data.distribution },
+        { label: "Sales", body: data.sales },
         { label: "Marketing", body: data.marketing }, { label: "Early adopters", body: data.earlyAdopters },
       ]} />
-      <Recommendations items={data.recommendations} />
+      {data.marketingRisks?.length ? (
+        <div className="grid gap-9 lg:grid-cols-2">
+          <div>
+            <Label>Marketing risks</Label>
+            <ul className={cn(list, "mt-3")}>
+              {data.marketingRisks.map((r, i) => <li key={i} className={bullet}><Dot className={TONE.risk.dot} />{r}</li>)}
+            </ul>
+          </div>
+          <Recommendations items={data.recommendations} />
+        </div>
+      ) : (
+        // Reports saved before marketing risks existed keep the full-width list.
+        <Recommendations items={data.recommendations} />
+      )}
     </div>
   );
 }
 
 /* ---------- risks ---------- */
-export function Risks({ risks }: { risks: Risk[] }) {
-  const order: Risk["severity"][] = ["critical", "high", "medium", "low"];
+const RISK_GROUPS: { key: NonNullable<Risk["category"]>; title: string }[] = [
+  { key: "business", title: "Business risks" },
+  { key: "technical", title: "Technical risks" },
+  { key: "market", title: "Market risks" },
+  { key: "execution", title: "Execution risks" },
+];
+const SEVERITY_ORDER: Risk["severity"][] = ["critical", "high", "medium", "low"];
+
+function RiskRow({ r, showSeverity }: { r: Risk; showSeverity: boolean }) {
   return (
-    <div className="space-y-8">
-      {order.map((sev) => {
-        const items = risks.filter((r) => r.severity === sev);
+    <div className="py-4 first:pt-0">
+      <Disclose
+        summary={
+          <div className="measure">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <p className="text-sm font-medium text-ink-900 dark:text-ink-100">{r.title}</p>
+              {showSeverity && (
+                <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", SEVERITY[r.severity].soft)}>
+                  {SEVERITY[r.severity].label}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-sm leading-relaxed text-ink-600 dark:text-ink-400">{r.description}</p>
+          </div>
+        }
+      >
+        <div className="measure mt-4 space-y-4 border-l border-ink-200 pl-4 dark:border-ink-800">
+          <div>
+            <Label>Why it matters</Label>
+            <p className="mt-1 text-sm leading-relaxed text-ink-600 dark:text-ink-300">{r.whyItMatters}</p>
+          </div>
+          <div>
+            <Label>Mitigation</Label>
+            <p className="mt-1 text-sm leading-relaxed text-ink-600 dark:text-ink-300">{r.mitigation}</p>
+          </div>
+        </div>
+      </Disclose>
+    </div>
+  );
+}
+
+export function Risks({ risks }: { risks: Risk[] }) {
+  // Reports saved before risks carried a kind have none to group by, so those
+  // keep the older layout: grouped by how severe they are.
+  const byKind = risks.some((r) => r.category);
+
+  if (!byKind) {
+    return (
+      <div className="space-y-8">
+        {SEVERITY_ORDER.map((sev) => {
+          const items = risks.filter((r) => r.severity === sev);
+          if (!items.length) return null;
+          return (
+            <div key={sev}>
+              <div className="flex items-center gap-2">
+                <span className={cn("h-1.5 w-1.5 rounded-full", SEVERITY[sev].dot)} />
+                <Label>{SEVERITY[sev].label} · {items.length}</Label>
+              </div>
+              <div className="mt-3 divide-y divide-ink-200 dark:divide-ink-800">
+                {items.map((r) => <RiskRow key={r.id} r={r} showSeverity={false} />)}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-10">
+      {RISK_GROUPS.map((g) => {
+        const items = risks
+          .filter((r) => (r.category ?? "business") === g.key)
+          .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
         if (!items.length) return null;
         return (
-          <div key={sev}>
-            <div className="flex items-center gap-2">
-              <span className={cn("h-1.5 w-1.5 rounded-full", SEVERITY[sev].dot)} />
-              <Label>{SEVERITY[sev].label} · {items.length}</Label>
-            </div>
+          <div key={g.key}>
+            <Label>{g.title} · {items.length}</Label>
             <div className="mt-3 divide-y divide-ink-200 dark:divide-ink-800">
-              {items.map((r) => (
-                <div key={r.id} className="py-4 first:pt-0">
-                  <Disclose
-                    summary={
-                      <div className="measure">
-                        <p className="text-sm font-medium text-ink-900 dark:text-ink-100">{r.title}</p>
-                        <p className="mt-1 text-sm leading-relaxed text-ink-600 dark:text-ink-400">{r.description}</p>
-                      </div>
-                    }
-                  >
-                    <div className="measure mt-4 space-y-4 border-l border-ink-200 pl-4 dark:border-ink-800">
-                      <div>
-                        <Label>Why it matters</Label>
-                        <p className="mt-1 text-sm leading-relaxed text-ink-600 dark:text-ink-300">{r.whyItMatters}</p>
-                      </div>
-                      <div>
-                        <Label>Mitigation</Label>
-                        <p className="mt-1 text-sm leading-relaxed text-ink-600 dark:text-ink-300">{r.mitigation}</p>
-                      </div>
-                    </div>
-                  </Disclose>
-                </div>
-              ))}
+              {items.map((r) => <RiskRow key={r.id} r={r} showSeverity />)}
             </div>
           </div>
         );
@@ -971,13 +1090,16 @@ export function Questions({ items }: { items: InvestorQuestion[] }) {
         <div key={i} className="py-4 first:pt-0">
           <Disclose
             summary={
-              <div className="measure">
-                <span className="text-micro uppercase text-ink-400">{q.category}</span>
-                <p className="mt-1 text-sm font-medium text-ink-900 dark:text-ink-100">&ldquo;{q.question}&rdquo;</p>
+              <div className="flex items-baseline gap-4">
+                <Index n={i + 1} className="w-5 shrink-0" />
+                <div className="measure">
+                  <span className="label">{q.category}</span>
+                  <p className="mt-1 text-sm font-medium text-ink-900 dark:text-ink-100">&ldquo;{q.question}&rdquo;</p>
+                </div>
               </div>
             }
           >
-            <div className="measure mt-4 space-y-4 border-l border-ink-200 pl-4 dark:border-ink-800">
+            <div className="measure ml-9 mt-4 space-y-4 border-l border-ink-200 pl-4 dark:border-ink-800">
               <div>
                 <Label>Why they ask it</Label>
                 <p className="mt-1 text-sm leading-relaxed text-ink-600 dark:text-ink-300">{q.why}</p>

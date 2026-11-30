@@ -169,12 +169,12 @@ export default function Report({ params }: { params: { id: string } }) {
             </Section>
 
             <Section id="summary" number="02" title="Executive summary"
-              subtitle="What matters most, in the order it matters.">
+              subtitle="Strengths, weaknesses, the risks that could stop this, and what to do about them.">
               <Executive data={report.executive} />
             </Section>
 
             <Section id="scores" number="03" title="Ready for investors?"
-              subtitle="Eight categories. Expand any score for the reasoning behind it.">
+              subtitle={`${report.scores.length} categories, each scored out of 10. Expand any score for the reasoning behind it.`}>
               <div className="grid gap-12 lg:grid-cols-[1fr_360px]">
                 <Scores scores={report.scores} />
                 <div className="lg:pt-1"><Radar scores={report.scores} /></div>
@@ -196,7 +196,8 @@ export default function Report({ params }: { params: { id: string } }) {
 
             <Section id="competition" number="06" title="Competition"
               subtitle="Everything a customer could use instead, including the free options and doing nothing.">
-              <Competition rows={report.competitors} intel={report.competitive} />
+              <Competition rows={report.competitors} intel={report.competitive}
+                position={report.competitivePosition} />
             </Section>
 
             <Section id="live" number="07" title="This space right now"
@@ -209,16 +210,18 @@ export default function Report({ params }: { params: { id: string } }) {
               <Edge data={report.competitive ?? EMPTY_EDGE} />
             </Section>
 
-            <Section id="model" number="09" title="How it makes money">
+            <Section id="model" number="09" title="How it makes money"
+              subtitle="The business model: revenue, pricing and whether it scales.">
               <Model data={report.businessModel} />
             </Section>
 
-            <Section id="gtm" number="10" title="Reaching customers">
+            <Section id="gtm" number="10" title="Reaching customers"
+              subtitle="Go-to-market: winning customers, getting the product to them, and what could go wrong.">
               <Gtm data={report.gtm} />
             </Section>
 
             <Section id="risks" number="11" title="Risks"
-              subtitle="Ranked by severity, each with why it matters and how to defuse it.">
+              subtitle="Business, technical, market and execution risks, each with why it matters and how to defuse it.">
               <Risks risks={report.risks} />
             </Section>
 
@@ -231,7 +234,8 @@ export default function Report({ params }: { params: { id: string } }) {
               <Investor data={report.investor} />
             </Section>
 
-            <Section id="questions" number="14" title="Questions to prepare for">
+            <Section id="questions" number="14" title="Questions to prepare for"
+              subtitle={`The ${report.questions.length} toughest questions an investor is likely to ask, hardest first.`}>
               <Questions items={report.questions} />
             </Section>
 

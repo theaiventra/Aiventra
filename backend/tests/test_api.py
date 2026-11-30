@@ -89,9 +89,11 @@ def stub_models(monkeypatch):
                             "confidence": "high", "detail": "Nothing was established.",
                             "evidence": "0 interviews"} for k_ in
                            ["problem", "market", "competition", "model", "gtm", "product", "team", "readiness"]],
-                "executive": {"strengths": ["Strong technical execution."],
-                              "risks": ["No customer evidence."],
-                              "nextSteps": ["Talk to five founders."]},
+                # Seven of each: the report keeps the top five (four critical risks).
+                "executive": {"strengths": [f"Strength {i}." for i in range(7)],
+                              "weaknesses": [f"Weakness {i}." for i in range(7)],
+                              "risks": [f"Critical risk {i}." for i in range(7)],
+                              "nextSteps": [f"Action {i}." for i in range(7)]},
             }
         if '"problem"' in prompt and '"market"' in prompt:
             return {
@@ -110,29 +112,51 @@ def stub_models(monkeypatch):
                                  "strengths": "Free.", "weaknesses": "Accepts first answer.",
                                  "differentiation": "Persistent follow-up.", "opportunity": "Test it.",
                                  "threat": "critical"}],
+                # the second advantage invents 70000 — the gate must strip it
+                "advantages": ["It refuses a vague answer.", "Already used by 70000 founders."],
+                "weaknesses": ["ChatGPT is free and already installed."],
                 "businessModel": {"revenue": "Subscription.", "pricing": "Untested.", "margins": "Unmeasured.",
                                   "scalability": "Good.", "recurring": "Weak.",
                                   "risks": ["Episodic need."], "recommendations": ["Try per-report."]},
                 "gtm": {"channels": [{"name": "Campus", "body": "Warm.", "tone": "good"}],
-                        "acquisition": "Conversations.", "sales": "Founder-led.",
+                        "acquisition": "Conversations.", "distribution": "A website, shared on campus.",
+                        "sales": "Founder-led.",
                         "marketing": "None.", "earlyAdopters": "Student founders.",
+                        "marketingRisks": ["Campus reach ends at the campus gate."],
                         "recommendations": ["Five sessions."]},
             }
         if '"risks"' in prompt and '"swot"' in prompt:
             return {
-                "risks": [{"title": "Free substitute", "severity": "critical",
+                "risks": [{"title": "Free substitute", "severity": "critical", "category": "market",
                            "description": "ChatGPT does this.", "whyItMatters": "Terminal.",
-                           "mitigation": "Run the comparison."}],
+                           "mitigation": "Run the comparison."},
+                          {"title": "Nobody pays", "severity": "high", "category": "Business",
+                           "description": "Founders have no budget.", "whyItMatters": "No revenue.",
+                           "mitigation": "Test a price."},
+                          {"title": "Evaluator too soft", "severity": "medium", "category": "technical",
+                           "description": "It accepts thin answers.", "whyItMatters": "Then it is a chatbot.",
+                           "mitigation": "Calibrate it."},
+                          {"title": "Solo founder", "severity": "medium", "category": "execution",
+                           "description": "One person.", "whyItMatters": "Exams interrupt.",
+                           "mitigation": "Cut scope."},
+                          {"title": "Mislabelled", "severity": "low", "category": "legal",
+                           "description": "The model made up a category.", "whyItMatters": "It must still show.",
+                           "mitigation": "Fall back."}],
                 "swot": {"strengths": ["Ships fast"], "weaknesses": ["No evidence"],
                          "opportunities": ["Accelerators"], "threats": ["Frontier models"]},
             }
+        if "toughest questions" in prompt:
+            # 24 distinct questions and a repeat of the first: the report keeps 20.
+            qs = [{"category": "Competition", "question": f"Question {i}?",
+                   "why": "Because.", "goodAnswer": "Evidence."} for i in range(24)]
+            qs.insert(1, {"category": "Competition", "question": "question 0 ?",
+                          "why": "Same thing again.", "goodAnswer": "Evidence."})
+            return {"questions": qs}
         return {
             "investor": {"wouldInvest": "not-yet", "verdict": "Not today.",
                          "concerns": ["No evidence."], "missingEvidence": ["Any interview."],
                          "milestones": [{"title": "Five sessions", "timeframe": "2 weeks", "body": "Run them."}],
                          "recommendation": "Pass for now."},
-            "questions": [{"category": "Competition", "question": f"Question {i}",
-                           "why": "Because.", "goodAnswer": "Evidence."} for i in range(12)],
             "roadmap": [{"week": "Week 1", "title": "Comparison", "body": "Do it.",
                          "priority": "critical", "impact": "high", "difficulty": "low", "owner": "Ojus"}],
             "checklist": [{"label": "Run the comparison", "group": "This week"}],
@@ -651,12 +675,107 @@ def test_report_strips_numbers_the_founder_never_said():
     report = r.json()
     assert "90000" not in json.dumps(report), "fabricated number reached the report"
     assert len(report["scores"]) == 13
-    assert len(report["questions"]) == 12
+    assert len(report["questions"]) == 20
     assert len(report["market"]) == 6
     assert report["investor"]["wouldInvest"] == "not-yet"
     assert report["swot"]["strengths"] == ["Ships fast"]
     assert report["scores"][0]["confidence"] == "high"
     assert report["risks"][0]["severity"] == "critical"
+
+
+def _full_report() -> dict:
+    transcript = [{"area": "problem_evidence", "question": "Q1",
+                   "answer": "I spoke to 15 founders.", "verdict": "answered"}]
+    r = client.post("/api/report", json={"profile": PROFILE, "transcript": transcript, "checklist": []})
+    assert r.status_code == 200
+    return r.json()
+
+
+def test_the_summary_has_top_five_strengths_weaknesses_and_actions():
+    ex = _full_report()["executive"]
+    assert ex["strengths"] == [f"Strength {i}." for i in range(5)]
+    assert ex["weaknesses"] == [f"Weakness {i}." for i in range(5)]
+    assert len(ex["risks"]) == 4
+    # Order is the priority, so it must survive untouched.
+    assert ex["nextSteps"] == [f"Action {i}." for i in range(5)]
+
+
+def test_the_report_asks_for_twenty_questions_and_drops_repeats():
+    qs = [q["question"] for q in _full_report()["questions"]]
+    assert len(qs) == 20
+    assert len({q.lower() for q in qs}) == 20
+    assert "question 0 ?" not in qs, "the same question worded twice took a slot"
+
+
+def test_the_questions_have_their_own_model_call():
+    """They used to share a call with the verdict, roadmap and checklist, where a
+    long list could be cut off and take the other three sections with it."""
+    import inspect
+    assert "questions" not in inspect.getsource(analyst._investor)
+    assert "exactly {QUESTION_COUNT}" in inspect.getsource(analyst._questions)
+    assert analyst.QUESTION_COUNT == 20
+
+
+def test_every_risk_lands_in_one_of_the_four_categories():
+    risks = _full_report()["risks"]
+    by_title = {r["title"]: r["category"] for r in risks}
+    assert by_title["Free substitute"] == "market"
+    assert by_title["Nobody pays"] == "business", "category match should ignore case"
+    assert by_title["Evaluator too soft"] == "technical"
+    assert by_title["Solo founder"] == "execution"
+    # A category the model invented must not lose the risk.
+    assert by_title["Mislabelled"] == "business"
+
+
+def test_go_to_market_covers_distribution_and_marketing_risks():
+    gtm = _full_report()["gtm"]
+    assert gtm["distribution"] == "A website, shared on campus."
+    assert gtm["marketingRisks"] == ["Campus reach ends at the campus gate."]
+
+
+def test_competitive_advantages_pass_through_the_fabrication_gate():
+    pos = _full_report()["competitivePosition"]
+    assert pos["advantages"][0] == "It refuses a vague answer."
+    assert "70000" not in json.dumps(pos), "an invented user count reached the report"
+    assert pos["weaknesses"] == ["ChatGPT is free and already installed."]
+
+
+def test_the_pdf_content_covers_every_section_of_the_report():
+    """Checked on the HTML, so it runs where WeasyPrint cannot load."""
+    from app import pdf
+    from app.models import Report
+    html = pdf.build_html(Report.model_validate(_full_report()))
+    for heading in ["Executive summary", "Top strengths", "Top weaknesses", "Critical risks",
+                    "Recommended actions", "Priority 1", "Priority 5", "Readiness scores",
+                    "Problem validation", "Pain level", "Frequency", "Existing alternatives",
+                    "Market", "Competition", "Your competitive advantages",
+                    "Where the competition is stronger", "Business model", "Revenue model",
+                    "Scalability", "Pricing", "Go-to-market", "Customer acquisition",
+                    "Distribution", "Marketing risks", "Business risks", "Technical risks",
+                    "Market risks", "Execution risks", "Investor perspective",
+                    "Suggested investor questions (20)"]:
+        assert heading in html, f"the PDF is missing: {heading}"
+    assert "Priority 6" not in html
+
+
+def test_a_report_saved_before_these_fields_existed_still_loads():
+    """Old reports live in browsers and in the database. They have no weaknesses,
+    no risk categories and no competitive position, and must still open and export."""
+    from app import pdf
+    from app.models import Report
+    old = _full_report()
+    del old["competitivePosition"]
+    del old["executive"]["weaknesses"]
+    del old["gtm"]["distribution"], old["gtm"]["marketingRisks"]
+    for r in old["risks"]:
+        del r["category"]
+    report = Report.model_validate(old)
+    assert report.executive.weaknesses == []
+    assert all(r.category == "business" for r in report.risks)
+    html = pdf.build_html(report)
+    assert "Top weaknesses" not in html, "an empty section should not print a heading"
+    assert "Your competitive advantages" not in html
+    assert "Business risks" in html
 
 
 def test_report_rejects_empty_transcript():
