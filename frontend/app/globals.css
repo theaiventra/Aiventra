@@ -66,43 +66,21 @@
   }
 }
 
-/* Landing hero: the last line of the headline rolls like a barrel.
-   Four faces 90° apart; translateZ is half the face height, so it scales with the type. */
-.barrel {
-  position: relative;
-  display: block;
-  height: 1em;
-  transform-style: preserve-3d;
-  transform: translateZ(-.5em);
-  animation: barrel 10s cubic-bezier(.7, 0, .2, 1) infinite;
+/* Landing hero: each line of the headline fades up in turn. The delay is set
+   per line inline; "both" keeps a line hidden until its turn. Pure CSS, so the
+   server-rendered page and the hydrated one are identical. */
+.hero-line {
+  animation: hero-line .8s cubic-bezier(.16, 1, .3, 1) both;
 }
-.barrel > span {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-}
-.barrel > span:nth-child(1) { transform: rotateX(0deg) translateZ(.5em); }
-.barrel > span:nth-child(2) { transform: rotateX(-90deg) translateZ(.5em); }
-.barrel > span:nth-child(3) { transform: rotateX(-180deg) translateZ(.5em); }
-.barrel > span:nth-child(4) { transform: rotateX(-270deg) translateZ(.5em); }
-/* translateZ(-.5em) pulls the barrel back so the face in front sits flat on the
-   page. Without it the front face is half a line closer than the headline, and
-   perspective magnifies it and shifts it off the left edge. */
-@keyframes barrel {
-  0%, 20%   { transform: translateZ(-.5em) rotateX(0deg); }
-  25%, 45%  { transform: translateZ(-.5em) rotateX(90deg); }
-  50%, 70%  { transform: translateZ(-.5em) rotateX(180deg); }
-  75%, 95%  { transform: translateZ(-.5em) rotateX(270deg); }
-  100%      { transform: translateZ(-.5em) rotateX(360deg); }
+@keyframes hero-line {
+  from { opacity: 0; transform: translateY(.28em); }
+  to   { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .barrel { animation: none; }
+  /* No fade, and no waiting out the delay either. */
+  .hero-line { animation: none; }
   *, *::before, *::after {
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;

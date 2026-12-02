@@ -1,11 +1,10 @@
 "use client";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight, ArrowUp, ArrowUpRight, Check, Mic, Minus, Plus,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
-import { useAccount } from "@/components/AccountButton";
+import { useEffect, useState } from "react";
 import { Announcement, SiteNav } from "@/components/SiteNav";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { Button, Index, Label, Logo, TONE, cn, toneForScore } from "@/components/ui";
@@ -45,33 +44,101 @@ function at(i: number) {
 
 /* ============================ hero pieces ============================ */
 
-/** The last line of the headline: four faces on a barrel that rolls. */
-const ROLL = ["they do.", "investors do.", "judges do.", "customers do."];
+/** What the pill in the headline types, step by step. The ring fills a quarter per step. */
+const PILL_STEPS = [
+  { label: "AI interview", text: "What’s your CAC?" },
+  { label: "Verifying", text: "Revenue via Razorpay" },
+  { label: "Scoring", text: "Tier 1 · FinTech" },
+  { label: "Verified", text: "Visible to investors ✓" },
+] as const;
 
-/** A sliver of the product set inside the headline, after "Find". Sized in em so it scales with the type. */
-function HeroCapsule() {
+/** Circumference of the pill's ring (r = 23 in a 56 box). */
+const RING = 2 * Math.PI * 23;
+
+/**
+ * Types a step, holds it, erases it, moves on. The server renders step one with
+ * nothing typed, so the first paint matches. With reduced motion there is no
+ * typing: each step appears whole and the next replaces it.
+ */
+function usePillSteps() {
+  const reduce = useReducedMotion();
+  const [step, setStep] = useState(0);
+  const [chars, setChars] = useState(0);
+  const [erasing, setErasing] = useState(false);
+  const letters = Array.from(PILL_STEPS[step].text);
+
+  useEffect(() => {
+    const full = Array.from(PILL_STEPS[step].text).length;
+    const next = () => { setStep((s) => (s + 1) % PILL_STEPS.length); setErasing(false); };
+    let t: ReturnType<typeof setTimeout>;
+    if (reduce) {
+      setChars(full);
+      t = setTimeout(next, 2800);
+    } else if (!erasing) {
+      t = chars < full
+        ? setTimeout(() => setChars((c) => c + 1), chars === 0 ? 450 : 45 + Math.random() * 40)
+        : setTimeout(() => setErasing(true), step === PILL_STEPS.length - 1 ? 2600 : 1600);
+    } else {
+      t = chars > 0
+        ? setTimeout(() => setChars((c) => c - 1), 20)
+        : setTimeout(next, 220);
+    }
+    return () => clearTimeout(t);
+  }, [reduce, step, chars, erasing]);
+
+  // The ring fills while a step types, and stays full for that step while it erases.
+  // Worked out from state only (not from reduce), so the server and first client render agree.
+  const done = erasing ? 1 : chars / letters.length;
+  return {
+    step,
+    typed: letters.slice(0, chars).join(""),
+    progress: (step + done) / PILL_STEPS.length,
+  };
+}
+
+/** A sliver of the product set inside the headline, after "Get grilled". Sized in em so it scales with the type. */
+function HeroPill() {
+  const { step, typed, progress } = usePillSteps();
+  const s = PILL_STEPS[step];
   return (
-    <span title="Sample score"
+    <span title="Interview, verify, score, get seen"
       className="hidden h-[0.75em] items-center gap-[0.11em] rounded-full bg-ink-950 pl-[0.12em] pr-[0.2em] align-middle text-white lg:inline-flex dark:bg-ink-800">
       <svg viewBox="0 0 56 56" className="h-[0.5em] w-[0.5em] shrink-0" aria-hidden="true">
         <circle cx="28" cy="28" r="23" fill="none" stroke="#2A2623" strokeWidth="6" />
         <circle cx="28" cy="28" r="23" fill="none" stroke="#4A63FF" strokeWidth="6"
-          strokeDasharray="88.2 144.5" strokeLinecap="round" transform="rotate(-90 28 28)" />
-        <text x="28" y="33" textAnchor="middle" fill="#fff" fontSize="15" fontWeight="700"
-          fontFamily="Inter Variable, Inter, sans-serif">6.1</text>
+          strokeDasharray={RING} strokeLinecap="round" transform="rotate(-90 28 28)"
+          style={{
+            strokeDashoffset: RING * (1 - progress),
+            opacity: progress > 0 ? 1 : 0,
+            transition: "stroke-dashoffset 320ms cubic-bezier(.16,1,.3,1)",
+          }} />
+        <text x="28" y="34.5" textAnchor="middle" fill="#fff" fontSize="18" fontWeight="700"
+          fontFamily="Inter Variable, Inter, sans-serif">{step + 1}</text>
       </svg>
-      <span className="flex flex-col text-[0.143em] font-medium leading-[1.3] tracking-normal">
-        <span className="font-mono text-[0.64em] uppercase tracking-[0.1em] text-accent-300">Asking again</span>
-        <span className="whitespace-nowrap">
-          from whom?<span className="ml-0.5 inline-block h-[1em] w-px translate-y-[0.15em] animate-caret bg-accent-300" />
+      <span className="grid text-[0.143em] font-medium leading-[1.3] tracking-normal">
+        {/* Invisible copies of every step hold the pill at its widest, so the headline never shifts. */}
+        {PILL_STEPS.map((p) => (
+          <span key={p.label} className="invisible col-start-1 row-start-1 flex flex-col">
+            <span className="font-mono text-[0.64em] uppercase tracking-[0.1em]">{p.label}</span>
+            <span className="whitespace-nowrap">{p.text}<span className="ml-0.5 inline-block w-px" /></span>
+          </span>
+        ))}
+        <span className="col-start-1 row-start-1 flex flex-col">
+          <span className="font-mono text-[0.64em] uppercase tracking-[0.1em] text-accent-300">{s.label}</span>
+          <span className="whitespace-nowrap">
+            {typed}<span className="ml-0.5 inline-block h-[1em] w-px translate-y-[0.15em] animate-caret bg-accent-300" />
+          </span>
         </span>
       </span>
     </span>
   );
 }
 
+/** Where "I'm an investor" goes until an investor page exists. */
+const INVESTOR_HREF = "mailto:ojusgupta2008@gmail.com?subject=Investor%20access%20to%20Aiventra";
+
 function ActionRow({ href, title, sub, primary, dashed, external }: {
-  href: string; title: string; sub: string; primary?: boolean; dashed?: boolean; external?: boolean;
+  href: string; title: string; sub: React.ReactNode; primary?: boolean; dashed?: boolean; external?: boolean;
 }) {
   return (
     <Link href={href}
@@ -485,7 +552,6 @@ function Faq() {
 /* ============================ page ============================ */
 
 export default function Landing() {
-  const account = useAccount();
   return (
     <div className="min-h-screen overflow-x-clip">
       <Announcement />
@@ -498,32 +564,41 @@ export default function Landing() {
             <div className="min-w-0">
               <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.6 }}
                 className="label">
-                Startup intelligence for first-time founders
+                AI-powered founder intelligence platform
               </motion.p>
 
-              <motion.h1
-                initial={{ opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }}
-                transition={{ ...enter, delay: 0.06 }}
-                aria-label="Find the hole before they do."
-                className="mt-6 text-[clamp(3.25rem,8.4vw,7rem)] font-bold leading-[0.94] tracking-[-0.065em] text-ink-950 dark:text-ink-50"
+              {/*
+                Three lines from sm up, four on a phone ("by AI." and "Get found" split).
+                The size is capped so the widest line, "Get grilled" plus the pill, always
+                fits the left column: from lg the column is a fixed share of the page, and
+                from 1280px it stops growing (max-w-wide), so the cap holds to any width.
+                Each line fades up on its own, in turn (globals.css, .hero-line).
+              */}
+              <h1
+                aria-label="Get grilled by AI. Get found by investors."
+                className="mt-6 text-[clamp(2.75rem,14vw,4.5rem)] font-bold leading-[0.94] tracking-[-0.065em] text-ink-950 sm:text-[clamp(4.5rem,9vw,5.75rem)] lg:text-[clamp(4.5rem,7.3vw,6rem)] dark:text-ink-50"
               >
-                <span aria-hidden="true">
-                  Find <HeroCapsule /> the<br />
-                  hole before
+                <span aria-hidden="true" className="hero-line block" style={{ animationDelay: "60ms" }}>
+                  Get grilled <HeroPill />
                 </span>
-                <span aria-hidden="true" className="block [perspective:900px]">
-                  <span className="barrel serif-accent text-[1.05em] text-accent-600 dark:text-accent-400">
-                    {ROLL.map((w) => <span key={w}>{w}</span>)}
+                <span aria-hidden="true" className="hero-line block" style={{ animationDelay: "150ms" }}>
+                  by AI. <span className="block sm:inline">Get found</span>
+                </span>
+                <span aria-hidden="true" className="hero-line block" style={{ animationDelay: "240ms" }}>
+                  <span className="serif-accent block text-[1.05em] text-accent-600 dark:text-accent-400">
+                    by investors.
                   </span>
                 </span>
-              </motion.h1>
+              </h1>
 
               <motion.p
                 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
-                transition={{ ...enter, delay: 0.16 }}
-                className="mt-7 max-w-[30rem] text-lead text-ink-600 dark:text-ink-400"
+                transition={{ ...enter, delay: 0.32 }}
+                className="mt-7 max-w-[34rem] text-lead text-ink-600 dark:text-ink-400"
               >
-                One honest interview about your startup. One report on what to fix first.
+                Take an AI mock interview, verify your revenue, and get ranked. Investors see
+                verified founders by tier and sector, so they don&rsquo;t have to dig through
+                their inbox.
               </motion.p>
             </div>
 
@@ -533,12 +608,10 @@ export default function Landing() {
               transition={{ ...enter, delay: 0.2 }}
               className="flex flex-col gap-2.5 lg:pb-1"
             >
-              <ActionRow href="/onboarding" title="Start an analysis" sub="No account needed" primary />
-              <ActionRow href="/report/aiventra" title="Read a sample report" sub="See what you get first" external />
-              <ActionRow href="/dashboard" title="My analyses" sub="Your past reports and scores" />
-              {account.enabled && account.ready && !account.signedIn && (
-                <ActionRow href="/login" title="Sign in" sub="So it remembers your startup" dashed />
-              )}
+              <ActionRow href="/onboarding" title="I’m a founder"
+                sub={<>Start your AI interview · <span className="whitespace-nowrap">No account needed</span></>} primary />
+              <ActionRow href={INVESTOR_HREF} title="I’m an investor" sub="Browse verified founders by tier & sector" />
+              <ActionRow href="/report/aiventra" title="Read a sample report" sub="See what investors see" external />
             </motion.div>
           </div>
 
@@ -547,8 +620,8 @@ export default function Landing() {
             className="mt-14 grid grid-cols-2 gap-y-3 border-t border-ink-300/70 pt-5 font-mono text-mono-xs uppercase text-ink-500 sm:flex sm:justify-between dark:border-ink-800"
           >
             <span>15 areas examined</span>
-            <span>13 categories scored</span>
-            <span>0 numbers invented</span>
+            <span>Revenue verified</span>
+            <span>3 tiers</span>
             <span>Every source linked</span>
           </motion.div>
         </div>
