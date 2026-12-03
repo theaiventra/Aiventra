@@ -79,6 +79,11 @@ def _decode(token: str) -> dict:
         raise HTTPException(401, "Not signed in.")
     except HTTPException:
         raise
+    except jwt.PyJWKError as e:
+        # A server problem, not a bad token: most often `cryptography` is not
+        # installed, so ES256 cannot be checked. Say so loudly in the logs.
+        log.error("cannot verify %s tokens on this server: %s", alg, e)
+        raise HTTPException(503, "Could not verify your session. Try again.")
     except jwt.ExpiredSignatureError:
         raise HTTPException(401, "Your session has expired. Please sign in again.")
     except jwt.InvalidTokenError as e:

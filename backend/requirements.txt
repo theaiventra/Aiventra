@@ -13,4 +13,8 @@ pytest>=8.3
 weasyprint>=62
 
 # Verifying Supabase's JWTs. Signature check only — no session storage.
-pyjwt>=2.9
+# [crypto] pulls in `cryptography`, without which ES256 tokens (what Supabase
+# issues now) cannot be checked at all: every signed-in request failed with
+# "Could not verify your session" while the tests passed on a machine that
+# happened to have it installed.
+pyjwt[crypto]>=2.9

@@ -260,3 +260,42 @@ def test_the_briefing_carries_facts_unknowns_commitments_and_pivots():
     assert "market_size" in text
     assert "Speak to ten students" in text
     assert "colleges have the budget" in text
+
+
+# ---------- ES256: what Supabase issues today ----------
+
+def test_es256_tokens_are_verified(configured, monkeypatch):
+    """Supabase signs with ES256 now. Without the `cryptography` package every
+    signed-in request failed with "Could not verify your session", while every
+    other test passed. This signs a real ES256 token and checks it is accepted."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from app import auth
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    tok = jwt.encode({"sub": "u-es", "email": "e@x.com", "aud": "authenticated"},
+                     key, algorithm="ES256", headers={"kid": "k1"})
+
+    class FakeJWKS:
+        def get_signing_key_from_jwt(self, _t):
+            class K: pass
+            k = K(); k.key = key.public_key()
+            return k
+
+    auth._jwks_client.cache_clear()
+    monkeypatch.setattr(auth, "_jwks_client", lambda: FakeJWKS())
+    r = client.get("/api/me", headers={"Authorization": f"Bearer {tok}"})
+    assert r.status_code == 200, r.text
+    assert r.json()["userId"] == "u-es"
+
+
+def test_requirements_install_the_crypto_backend():
+    """The deploy installs requirements.txt into a bare image. ES256 needs
+    cryptography, which only arrives through pyjwt[crypto]."""
+    from pathlib import Path
+    req = (Path(__file__).resolve().parents[1] / "requirements.txt").read_text()
+    assert "pyjwt[crypto]" in req.lower() or "cryptography" in req.lower()
+
+
+def test_health_says_whether_sign_ins_can_be_checked():
+    body = client.get("/health").json()
+    assert set(body["auth"]) == {"supabase", "es256", "hs256"}

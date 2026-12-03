@@ -172,6 +172,14 @@ async def get_glossary():
     return {"terms": glossary.all_terms()}
 
 
+def _has_crypto() -> bool:
+    try:
+        from jwt.algorithms import has_crypto
+        return bool(has_crypto)
+    except Exception:
+        return False
+
+
 @app.get("/health")
 async def health():
     return {
@@ -187,6 +195,10 @@ async def health():
         "chains": {"main": settings.model_chain, "evaluator": settings.evaluator_chain},
         # off | passcode | open. Never the passcode itself.
         "modelPicker": _picker_mode(),
+        # Can this server check sign-ins? Reason codes only. "es256": false means
+        # the cryptography package is missing and every signed-in call fails.
+        "auth": {"supabase": bool(settings.supabase_url),
+                 "es256": _has_crypto(), "hs256": bool(settings.supabase_jwt_secret)},
         # Which commit is actually running. "Pushed" is not "deployed": a failed
         # Render build keeps serving the old code with no sign of it here.
         "commit": os.getenv("RENDER_GIT_COMMIT", "")[:7] or None,
