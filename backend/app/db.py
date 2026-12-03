@@ -64,6 +64,20 @@ async def insert(table: str, rows: Any, token: str) -> list[dict]:
     return r.json() if r.content else []
 
 
+async def upsert(table: str, row: dict, token: str, on_conflict: str) -> list[dict]:
+    """Insert, or update the row that already has this key. Row Level Security
+    still applies to both halves, so a user can only ever upsert their own row."""
+    if not configured():
+        raise NotConfigured("Supabase is not configured.")
+    async with httpx.AsyncClient(timeout=TIMEOUT) as c:
+        r = await c.post(_url(table), json=[row], params={"on_conflict": on_conflict},
+                         headers=_headers(token, "resolution=merge-duplicates,return=representation"))
+    if r.status_code >= 400:
+        log.warning("upsert into %s failed: %s %s", table, r.status_code, r.text[:300])
+        r.raise_for_status()
+    return r.json() if r.content else []
+
+
 async def select(table: str, token: str, params: Optional[dict] = None) -> list[dict]:
     if not configured():
         raise NotConfigured("Supabase is not configured.")

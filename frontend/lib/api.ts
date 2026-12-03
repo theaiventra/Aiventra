@@ -277,7 +277,7 @@ export function loadReport(id: string): Report | null {
 
 /* ---------------------------------------------------------------- memory */
 
-async function getJson<T>(path: string): Promise<T> {
+export async function getJson<T>(path: string): Promise<T> {
   const res = await fetch(`${BASE}${path}`, { headers: await authHeaders() });
   const text = await res.text();
   if (!res.ok) {

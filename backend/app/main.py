@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
-from . import analyst, db, engine, evaluator, explain, glossary, investor, memory, pdf, pitch, questioner
+from . import analyst, db, engine, evaluator, explain, glossary, investor, marketplace, memory, pdf, pitch, questioner
 from .config import get_settings
 from .auth import Principal, optional_user, require_user
 from . import model_client
@@ -488,6 +488,13 @@ async def save_run(req: SaveRunRequest, who: Principal = Depends(require_user)):
         if req.report is not None:
             report_id = await memory.save_report(
                 who, startup["id"], session_id, req.report, "full")
+            if report_id:
+                # Investors see the newest full report, not the one from the
+                # day the startup was first published.
+                try:
+                    await marketplace.point_listing_at(who, startup["id"], report_id)
+                except Exception:
+                    log.warning("could not move the listing to the new report")
         elif req.quick is not None:
             report_id = await memory.save_report(
                 who, startup["id"], session_id, req.quick, "quick")
@@ -554,3 +561,79 @@ async def add_evidence(req: EvidenceRequest,
         "collected_at": req.collectedAt,
     }, principal.token)
     return rows[0] if rows else {}
+
+
+# ---------------------------------------------------------------- founders and investors
+# Founder profile + startup listing, and the investor side that reads them.
+# Who may read what is enforced by Row Level Security (migrations/002); every
+# call carries the caller's own token, exactly like the memory endpoints.
+
+
+def _storage() -> None:
+    if not db.configured():
+        raise HTTPException(503, "Saving is not configured on this server.")
+
+
+async def _guarded(coro):
+    """Database errors become a readable 502 instead of a stack trace."""
+    try:
+        return await coro
+    except HTTPException:
+        raise
+    except Exception as e:
+        log.exception("marketplace call failed")
+        raise HTTPException(502, "Could not reach the database. Try again.") from e
+
+
+@app.get("/api/founder")
+async def founder_overview(who: Principal = Depends(require_user)):
+    """The founder's profile, each startup's listing, and intros received."""
+    _storage()
+    return await _guarded(marketplace.founder_overview(who))
+
+
+@app.post("/api/founder/profile")
+async def save_founder_profile(body: marketplace.FounderProfileIn,
+                               who: Principal = Depends(require_user)):
+    _storage()
+    return await _guarded(marketplace.save_founder_profile(who, body))
+
+
+@app.post("/api/founder/listing")
+async def save_listing(body: marketplace.ListingIn, who: Principal = Depends(require_user)):
+    """Create or update a startup's listing. published=true shows it to approved
+    investors, with the newest full report."""
+    _storage()
+    return await _guarded(marketplace.save_listing(who, body))
+
+
+@app.get("/api/investor/me")
+async def investor_me(who: Principal = Depends(require_user)):
+    _storage()
+    return {"investor": await _guarded(marketplace.investor_me(who))}
+
+
+@app.post("/api/investor/profile")
+async def save_investor(body: marketplace.InvestorIn, who: Principal = Depends(require_user)):
+    """Sign up as an investor. Approval is Aiventra's decision, made in Supabase;
+    nothing sent here can grant it."""
+    _storage()
+    return await _guarded(marketplace.save_investor(who, body))
+
+
+@app.get("/api/investor/startups")
+async def browse_startups(who: Principal = Depends(require_user)):
+    _storage()
+    return {"startups": await _guarded(marketplace.browse(who))}
+
+
+@app.get("/api/investor/startups/{startup_id}")
+async def startup_detail(startup_id: str, who: Principal = Depends(require_user)):
+    _storage()
+    return await _guarded(marketplace.startup_detail(who, startup_id))
+
+
+@app.post("/api/investor/intro")
+async def request_intro(body: marketplace.IntroIn, who: Principal = Depends(require_user)):
+    _storage()
+    return await _guarded(marketplace.request_intro(who, body))

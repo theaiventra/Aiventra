@@ -134,8 +134,8 @@ function HeroPill() {
   );
 }
 
-/** Where "I'm an investor" goes until an investor page exists. */
-const INVESTOR_HREF = "mailto:ojusgupta2008@gmail.com?subject=Investor%20access%20to%20Aiventra";
+/** The investor area: apply for access, then browse published founders. */
+const INVESTOR_HREF = "/investors";
 
 function ActionRow({ href, title, sub, primary, dashed, external }: {
   href: string; title: string; sub: React.ReactNode; primary?: boolean; dashed?: boolean; external?: boolean;

@@ -95,3 +95,22 @@ export async function signUpWithPassword(email: string, password: string) {
 export async function signOut() {
   await supabase()?.auth.signOut();
 }
+
+/* Where to go after signing in. A page that needs an account (the founder
+   profile, the investor area) remembers itself here before sending someone to
+   /login; login and the OAuth callback read it back. Same-site paths only, so
+   it can never be turned into a redirect to another website. */
+const NEXT_KEY = "aiventra:next";
+
+export function rememberNext(path: string) {
+  try { sessionStorage.setItem(NEXT_KEY, path); } catch { /* private mode */ }
+}
+
+export function takeNext(fallback = "/dashboard"): string {
+  try {
+    const p = sessionStorage.getItem(NEXT_KEY);
+    sessionStorage.removeItem(NEXT_KEY);
+    if (p && p.startsWith("/") && !p.startsWith("//")) return p;
+  } catch { /* private mode */ }
+  return fallback;
+}

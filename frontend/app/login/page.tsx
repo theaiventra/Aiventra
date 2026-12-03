@@ -6,7 +6,7 @@ import { Github, Mail } from "lucide-react";
 import { AuthLayout } from "@/components/AuthLayout";
 import { Button, Divider, Field, Input } from "@/components/ui";
 import {
-  authEnabled, sendMagicLink, signInWithGitHub, signInWithGoogle, signInWithPassword,
+  authEnabled, sendMagicLink, signInWithGitHub, signInWithGoogle, signInWithPassword, takeNext,
 } from "@/lib/supabase";
 
 /**
@@ -46,7 +46,7 @@ export default function Login() {
       if (usePassword) {
         if (pw.length < 8) { setErr("Password must be at least 8 characters."); setLoading(null); return; }
         await signInWithPassword(email, pw);
-        router.push("/dashboard");
+        router.push(takeNext());
       } else {
         await sendMagicLink(email);
         setSent(true);

@@ -1,5 +1,5 @@
 "use client";
-import { ArrowUpRight, BookOpen, FileText, Plus, Settings, Trash2 } from "lucide-react";
+import { ArrowUpRight, BookOpen, FileText, Plus, Settings, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -18,6 +18,7 @@ const STAGE = { idea: "Idea", mvp: "Built", revenue: "Earning" } as const;
 
 const QUICK = [
   { href: "/onboarding", label: "Start an analysis", icon: Plus },
+  { href: "/founder", label: "Your investor profile", icon: Users },
   { href: "/report/aiventra", label: "See a sample report", icon: FileText },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

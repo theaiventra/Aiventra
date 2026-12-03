@@ -46,7 +46,7 @@ export function AccountButton({ stacked = false, onDone }: {
   }
 
   const pill =
-    "inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm text-ink-600 transition-colors " +
+    "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-sm text-ink-600 transition-colors " +
     "hover:bg-ink-950/5 hover:text-ink-950 dark:text-ink-400 dark:hover:bg-white/5 dark:hover:text-ink-100";
 
   if (email) {

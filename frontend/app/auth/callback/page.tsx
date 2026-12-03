@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { currentSession } from "@/lib/supabase";
+import { currentSession, takeNext } from "@/lib/supabase";
 import { Logo } from "@/components/ui";
 
 /**
@@ -18,7 +18,7 @@ export default function AuthCallback() {
       for (let i = 0; i < 20; i++) {
         const session = await currentSession();
         if (cancelled) return;
-        if (session) { router.replace("/dashboard"); return; }
+        if (session) { router.replace(takeNext()); return; }
         await new Promise((r) => setTimeout(r, 150));
       }
       if (!cancelled) setFailed(true);
