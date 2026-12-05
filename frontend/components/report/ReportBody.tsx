@@ -254,9 +254,9 @@ export function ReportBody({
                   Show this startup to investors.
                 </p>
                 <p className="measure mt-2 text-sm leading-relaxed text-ink-600 dark:text-ink-400">
-                  Add your founder profile and your startup&rsquo;s details, then publish. Approved
-                  investors can then browse your profile and read this full report. Nothing is shown
-                  until you press Publish, and you can unpublish at any time.
+                  Add your founder profile and your startup&rsquo;s details, then publish. Your profile
+                  and this full report then appear on Aiventra&rsquo;s investor page, open to anyone.
+                  Nothing is shown until you press Publish, and you can unpublish at any time.
                 </p>
                 <div className="mt-5">
                   <Link href="/founder">

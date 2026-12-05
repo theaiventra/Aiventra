@@ -2,8 +2,7 @@
  * Founder profiles, startup listings and the investor side.
  *
  * Who can read what is decided by the database (Row Level Security), not here:
- * an investor only ever receives published listings, and only once Aiventra
- * has approved their account.
+ * anyone, signed in or not, receives published listings and nothing else.
  */
 import { getJson, request } from "./api";
 import type { FullReport } from "./report-types";
@@ -146,8 +145,8 @@ export const marketApi = {
   saveInvestor: (i: Investor) => request<Investor>("/api/investor/profile", i),
   browse: () => getJson<{ startups: StartupCardData[] }>("/api/investor/startups"),
   startup: (id: string) => getJson<StartupDetail>(`/api/investor/startups/${encodeURIComponent(id)}`),
-  intro: (startupId: string, message: string) =>
-    request<{ id: string | null; alreadySent: boolean }>("/api/investor/intro", { startupId, message }),
+  intro: (body: { startupId: string; message: string; fullName?: string; firm?: string; linkedinUrl?: string; contactEmail?: string }) =>
+    request<{ id: string | null; alreadySent: boolean }>("/api/investor/intro", body),
 };
 
 /* ---------------------------------------------------------------- labels */

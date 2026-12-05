@@ -50,7 +50,7 @@ export default function FounderPage() {
     return (
       <AppShell>
         <EmptyState title="Sign in to create your founder profile"
-          body="Your profile, your startup and your report are saved to your account. Investors only see them after you publish."
+          body="Your profile, your startup and your report are saved to your account. They appear on the investor page only after you publish."
           action={
             <Link href="/login" onClick={() => rememberNext("/founder")}>
               <Button size="lg">Sign in</Button>
@@ -65,9 +65,10 @@ export default function FounderPage() {
       <Label>Founder profile</Label>
       <h1 className="mt-4 text-display font-medium text-ink-950 dark:text-ink-50">Get found by investors</h1>
       <p className="measure mt-3 text-base text-ink-600 dark:text-ink-400">
-        Three steps: tell investors who you are, describe your startup, then publish. Approved
-        investors then see your card, your profiles and your full Aiventra report. Nothing is shown
-        until you publish, and you can unpublish at any time.
+        Three steps: tell investors who you are, describe your startup, then publish. Your card,
+        your profiles and your full Aiventra report then appear on Aiventra&rsquo;s investor page,
+        which anyone can open without an account. Nothing is shown until you publish, and you can
+        unpublish at any time.
       </p>
 
       {error && <div className="mt-8"><ErrorState body={error} onRetry={load} /></div>}
@@ -384,10 +385,10 @@ function ListingEditor({ startup, founder, onSaved }: {
             </p>
           ) : (
             <p className="mt-3 text-sm leading-relaxed text-ink-600 dark:text-ink-400">
-              Publishing shows approved investors your card, your founder profile, this startup
-              profile and your full report from {shortDate(report.createdAt)}. When you run a new
-              analysis, they see the newest one. Investors can ask you for an intro; you choose
-              whether to reply.
+              Publishing puts your card, your founder profile, this startup profile and your full
+              report from {shortDate(report.createdAt)} on Aiventra&rsquo;s investor page. Anyone can
+              open that page; no account is needed. When you run a new analysis, it shows the newest
+              one. Investors can ask you for an intro; you choose whether to reply.
             </p>
           )}
           {err && <div className="mt-4"><ErrorState body={err} /></div>}

@@ -1,45 +1,15 @@
 "use client";
-import { Clock, Search } from "lucide-react";
-import Link from "next/link";
+import { Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useAccount } from "@/components/AccountButton";
 import { AppShell } from "@/components/AppShell";
 import { StartupCard } from "@/components/market/StartupCard";
-import {
-  Button, Card, EmptyState, ErrorState, Field, Input, Label, Select, Skeleton, cn,
-} from "@/components/ui";
+import { EmptyState, ErrorState, Input, Label, Select, Skeleton } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import {
-  INVESTOR_TYPES, STAGE_LABEL, TIER_LABEL, marketApi,
-  type Investor, type StartupCardData, type Tier,
-} from "@/lib/marketplace";
-import { authEnabled, rememberNext } from "@/lib/supabase";
+import { STAGE_LABEL, TIER_LABEL, marketApi, type StartupCardData, type Tier } from "@/lib/marketplace";
 
 const msg = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 
-type Phase = "loading" | "signed_out" | "new" | "pending" | "approved" | "error";
-
 export default function InvestorsPage() {
-  const account = useAccount();
-  const [phase, setPhase] = useState<Phase>("loading");
-  const [me, setMe] = useState<Investor | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const { investor } = await marketApi.investorMe();
-      setMe(investor);
-      setPhase(!investor ? "new" : investor.approved ? "approved" : "pending");
-    } catch (e) { setError(msg(e)); setPhase("error"); }
-  }, []);
-
-  useEffect(() => {
-    if (!account.ready) return;
-    if (!account.signedIn) { setPhase("signed_out"); return; }
-    void load();
-  }, [account.ready, account.signedIn, load]);
-
   return (
     <AppShell wide>
       <Label>For investors</Label>
@@ -50,126 +20,12 @@ export default function InvestorsPage() {
         Every startup here has done a full Aiventra interview. Browse by tier and sector, then open
         the founder&rsquo;s profile, the startup&rsquo;s profile and the full report.
       </p>
-
-      <div className="mt-12">
-        {!authEnabled && (
-          <EmptyState title="Accounts are not set up yet" body="The investor area needs accounts on this deployment." />
-        )}
-        {authEnabled && phase === "loading" && <Skeleton className="h-48 w-full" />}
-        {phase === "error" && error && <ErrorState body={error} onRetry={load} />}
-        {phase === "signed_out" && (
-          <Card className="max-w-xl p-7">
-            <p className="text-h2 text-ink-950 dark:text-ink-50">Sign in to apply for access</p>
-            <p className="mt-2 text-sm text-ink-600 dark:text-ink-400">
-              Investor accounts are checked by the Aiventra team before they can see any startup.
-            </p>
-            <Link href="/login" onClick={() => rememberNext("/investors")} className="mt-5 inline-block">
-              <Button size="lg">Sign in</Button>
-            </Link>
-          </Card>
-        )}
-        {phase === "new" && <Signup onDone={load} />}
-        {phase === "pending" && me && <Pending me={me} onSaved={load} />}
-        {phase === "approved" && <Directory />}
-      </div>
+      <div className="mt-12"><Directory /></div>
     </AppShell>
   );
 }
 
-/* ================================================================ signup */
-
 const STAGES = ["idea", "mvp", "revenue"];
-
-function Signup({ onDone, initial }: { onDone: () => void; initial?: Investor }) {
-  const [f, setF] = useState<Investor>(initial ?? { fullName: "", sectors: [], stages: [] });
-  const [sectors, setSectors] = useState((initial?.sectors ?? []).join(", "));
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const set = (p: Partial<Investor>) => setF((x) => ({ ...x, ...p }));
-  const stages = f.stages ?? [];
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!f.fullName.trim()) { setErr("Your name is required."); return; }
-    if (!f.linkedinUrl?.trim()) { setErr("Add your LinkedIn so we can check who you are."); return; }
-    setBusy(true); setErr(null);
-    try {
-      await marketApi.saveInvestor({
-        ...f, sectors: sectors.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 20),
-      });
-      onDone();
-    } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
-  }
-
-  return (
-    <form onSubmit={submit} className="max-w-2xl">
-      <Card className="space-y-5 p-6 sm:p-7">
-        <div>
-          <p className="text-h2 text-ink-950 dark:text-ink-50">{initial ? "Your investor profile" : "Apply for investor access"}</p>
-          <p className="mt-1 text-sm text-ink-600 dark:text-ink-400">
-            We check every investor before they can see founders&rsquo; reports.
-          </p>
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Full name"><Input value={f.fullName} onChange={(e) => set({ fullName: e.target.value })} maxLength={120} /></Field>
-          <Field label="Firm or network" optional><Input value={f.firm ?? ""} onChange={(e) => set({ firm: e.target.value })} maxLength={160} /></Field>
-          <Field label="Role" optional example="Partner"><Input value={f.role ?? ""} onChange={(e) => set({ role: e.target.value })} maxLength={120} /></Field>
-          <Field label="Type">
-            <Select value={f.investorType ?? ""} onChange={(e) => set({ investorType: e.target.value })}>
-              <option value="">Choose…</option>
-              {Object.entries(INVESTOR_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </Select>
-          </Field>
-          <Field label="LinkedIn"><Input value={f.linkedinUrl ?? ""} onChange={(e) => set({ linkedinUrl: e.target.value })} maxLength={300} /></Field>
-          <Field label="Email founders can reply to" optional hint="Defaults to your sign-in email.">
-            <Input type="email" value={f.contactEmail ?? ""} onChange={(e) => set({ contactEmail: e.target.value })} maxLength={200} />
-          </Field>
-          <Field label="Sectors you invest in" optional example="FinTech, EdTech, SaaS">
-            <Input value={sectors} onChange={(e) => setSectors(e.target.value)} maxLength={400} />
-          </Field>
-          <Field label="Typical cheque" optional example="₹10–50 lakh">
-            <Input value={f.ticketSize ?? ""} onChange={(e) => set({ ticketSize: e.target.value })} maxLength={120} />
-          </Field>
-        </div>
-        <div>
-          <p className="text-sm font-medium text-ink-900 dark:text-ink-100">Stages</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {STAGES.map((s) => {
-              const on = stages.includes(s);
-              return (
-                <button type="button" key={s} aria-pressed={on}
-                  onClick={() => set({ stages: on ? stages.filter((x) => x !== s) : [...stages, s] })}
-                  className={cn("rounded-full border px-3 py-1.5 text-sm transition-colors",
-                    on ? "border-ink-950 bg-ink-950 text-white dark:border-ink-100 dark:bg-ink-100 dark:text-ink-950"
-                       : "border-ink-300 text-ink-700 hover:border-ink-500 dark:border-ink-700 dark:text-ink-300")}>
-                  {STAGE_LABEL[s]}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        {err && <ErrorState body={err} />}
-        <Button type="submit" size="lg" loading={busy}>{initial ? "Save changes" : "Apply for access"}</Button>
-      </Card>
-    </form>
-  );
-}
-
-function Pending({ me, onSaved }: { me: Investor; onSaved: () => void }) {
-  const [editing, setEditing] = useState(false);
-  if (editing) return <Signup initial={me} onDone={() => { setEditing(false); onSaved(); }} />;
-  return (
-    <Card className="max-w-xl p-7">
-      <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400"><Clock size={16} /> <Label className="!text-inherit">Waiting for approval</Label></div>
-      <p className="mt-3 text-h2 text-ink-950 dark:text-ink-50">Thanks, {me.fullName.split(" ")[0]}.</p>
-      <p className="mt-2 text-sm leading-relaxed text-ink-600 dark:text-ink-400">
-        The Aiventra team checks every investor before they can see founders&rsquo; reports. You&rsquo;ll
-        have access on this page as soon as you&rsquo;re approved.
-      </p>
-      <div className="mt-5"><Button variant="secondary" onClick={() => setEditing(true)}>Edit my details</Button></div>
-    </Card>
-  );
-}
 
 /* ================================================================ directory */
 

@@ -5,13 +5,13 @@ The flow:
   1. A founder finishes an interview. The report is saved (memory.save_report).
   2. On /profile they fill in their founder profile and their startup's listing,
      most of it pre-filled from the interview, and press Publish.
-  3. An approved investor browses the published cards, opens one, and sees the
-     founder profile, the startup profile and the full report.
-  4. The investor can ask for an intro. The founder sees who asked.
+  3. Anyone — no account needed — browses the published cards, opens one, and
+     sees the founder profile, the startup profile and the full report.
+  4. A signed-in investor can ask for an intro. The founder sees who asked.
 
-Who may read what is enforced by Row Level Security (migrations/002). Every call
-here carries the caller's own token, exactly like memory.py, so a bug in this
-file cannot show an unpublished startup or an unapproved investor anything.
+Who may read what is enforced by Row Level Security (migrations/002 and 003).
+Every call carries the caller's own token, or the anon key for a signed-out
+visitor, so a bug in this file cannot show anyone an unpublished startup.
 """
 import logging
 import re
@@ -167,6 +167,16 @@ class InvestorIn(BaseModel):
 class IntroIn(BaseModel):
     startupId: str = Field(min_length=1, max_length=64)
     message: str = Field(default="", max_length=1000)
+    # Who is asking. Needed the first time; after that the saved profile is used.
+    fullName: str = Field(default="", max_length=120)
+    firm: str = Field(default="", max_length=160)
+    linkedinUrl: Optional[str] = None
+    contactEmail: str = Field(default="", max_length=200)
+
+    @field_validator("linkedinUrl")
+    @classmethod
+    def _urls(cls, v):
+        return _clean_url(v)
 
 
 # ---------------------------------------------------------------- mapping
@@ -395,13 +405,13 @@ async def save_investor(who: Principal, body: InvestorIn) -> dict:
     return investor_out(rows[0] if rows else {**row, "approved": False}) or {}
 
 
-async def require_approved(who: Principal) -> dict:
-    me = await investor_me(who)
-    if me is None:
-        raise HTTPException(403, "Create your investor profile first.")
-    if not me["approved"]:
-        raise HTTPException(403, "Your investor account is waiting for approval.")
-    return me
+def _reader_token(who: Optional[Principal]) -> str:
+    """The directory is public. A signed-out visitor reads with Supabase's anon
+    key, which the database treats as the anon role: published startups only."""
+    if who is not None:
+        return who.token
+    from .config import get_settings
+    return get_settings().supabase_anon_key
 
 
 def _card(listing: dict, founder: Optional[dict], report: Optional[dict]) -> dict:
@@ -432,19 +442,19 @@ def _card(listing: dict, founder: Optional[dict], report: Optional[dict]) -> dic
     }
 
 
-async def browse(who: Principal) -> list[dict]:
+async def browse(who: Optional[Principal]) -> list[dict]:
     """The cards. Published listings only — the database will not return any
-    other kind to an investor, whatever this query says."""
-    await require_approved(who)
-    listings = await db.select("startup_listings", who.token, {
+    other kind, whatever this query says. Open to everyone, signed in or not."""
+    token = _reader_token(who)
+    listings = await db.select("startup_listings", token, {
         "published": "is.true", "select": "*", "order": "updated_at.desc", "limit": "500"})
     if not listings:
         return []
-    founders = {r["user_id"]: r for r in await db.select("founder_profiles", who.token, {
+    founders = {r["user_id"]: r for r in await db.select("founder_profiles", token, {
         "user_id": _in_list([l["user_id"] for l in listings]),
         "select": "user_id,full_name,photo_url,role,commitment"})}
     report_ids = [l["report_id"] for l in listings if l.get("report_id")]
-    reports = {r["id"]: r for r in (await db.select("reports", who.token, {
+    reports = {r["id"]: r for r in (await db.select("reports", token, {
         "id": _in_list(report_ids), "select": "id,overall,headline,created_at"})
         if report_ids else [])}
     cards = [_card(l, founders.get(l["user_id"]), reports.get(l.get("report_id") or ""))
@@ -454,26 +464,26 @@ async def browse(who: Principal) -> list[dict]:
     return cards
 
 
-async def startup_detail(who: Principal, startup_id: str) -> dict:
+async def startup_detail(who: Optional[Principal], startup_id: str) -> dict:
     startup_id = check_id(startup_id)
-    await require_approved(who)
-    listings = await db.select("startup_listings", who.token, {
+    token = _reader_token(who)
+    listings = await db.select("startup_listings", token, {
         "startup_id": f"eq.{startup_id}", "published": "is.true",
         "select": "*", "limit": "1"})
     if not listings:
         raise HTTPException(404, "This startup is not listed.")
     listing = listings[0]
-    founders = await db.select("founder_profiles", who.token, {
+    founders = await db.select("founder_profiles", token, {
         "user_id": f"eq.{listing['user_id']}", "select": "*", "limit": "1"})
     report = None
     if listing.get("report_id"):
-        rows = await db.select("reports", who.token, {
+        rows = await db.select("reports", token, {
             "id": f"eq.{listing['report_id']}", "select": "id,overall,headline,body,created_at",
             "limit": "1"})
         report = rows[0] if rows else None
     sent = await db.select("intro_requests", who.token, {
         "investor_id": f"eq.{who.user_id}", "startup_id": f"eq.{startup_id}",
-        "select": "id", "limit": "1"})
+        "select": "id", "limit": "1"}) if who is not None else []
     return {
         "card": _card(listing, founders[0] if founders else None, report),
         "listing": listing_out(listing),
@@ -484,8 +494,16 @@ async def startup_detail(who: Principal, startup_id: str) -> dict:
 
 
 async def request_intro(who: Principal, body: IntroIn) -> dict:
+    """Needs an account, so the founder knows who is asking. The first request
+    saves the investor's name and contact; later ones reuse them."""
     body.startupId = check_id(body.startupId)
-    await require_approved(who)
+    me = await investor_me(who)
+    if body.fullName.strip():
+        me = await save_investor(who, InvestorIn(
+            fullName=body.fullName.strip(), firm=body.firm, linkedinUrl=body.linkedinUrl,
+            contactEmail=body.contactEmail or (me or {}).get("contactEmail") or ""))
+    if me is None:
+        raise HTTPException(422, "Add your name so the founder knows who is asking.")
     listings = await db.select("startup_listings", who.token, {
         "startup_id": f"eq.{body.startupId}", "published": "is.true",
         "select": "startup_id,user_id", "limit": "1"})

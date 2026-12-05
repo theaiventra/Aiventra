@@ -613,8 +613,8 @@ async def save_founder_profile(body: marketplace.FounderProfileIn,
 
 @app.post("/api/founder/listing")
 async def save_listing(body: marketplace.ListingIn, who: Principal = Depends(require_user)):
-    """Create or update a startup's listing. published=true shows it to approved
-    investors, with the newest full report."""
+    """Create or update a startup's listing. published=true shows it on the public
+    investor page, with the newest full report."""
     _storage()
     return await _guarded(marketplace.save_listing(who, body))
 
@@ -627,20 +627,21 @@ async def investor_me(who: Principal = Depends(require_user)):
 
 @app.post("/api/investor/profile")
 async def save_investor(body: marketplace.InvestorIn, who: Principal = Depends(require_user)):
-    """Sign up as an investor. Approval is Aiventra's decision, made in Supabase;
-    nothing sent here can grant it."""
+    """The investor's name and contact, shown to founders they ask to meet."""
     _storage()
     return await _guarded(marketplace.save_investor(who, body))
 
 
 @app.get("/api/investor/startups")
-async def browse_startups(who: Principal = Depends(require_user)):
+async def browse_startups(who: Optional[Principal] = Depends(optional_user)):
+    """Public: published startups only, signed in or not."""
     _storage()
     return {"startups": await _guarded(marketplace.browse(who))}
 
 
 @app.get("/api/investor/startups/{startup_id}")
-async def startup_detail(startup_id: str, who: Principal = Depends(require_user)):
+async def startup_detail(startup_id: str, who: Optional[Principal] = Depends(optional_user)):
+    """Public: the founder profile, startup profile and full report of a published startup."""
     _storage()
     return await _guarded(marketplace.startup_detail(who, startup_id))
 

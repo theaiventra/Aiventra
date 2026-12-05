@@ -6,7 +6,7 @@ Postgres separately). These tests guard what the application itself promises:
   - nothing works signed out, and every call carries the caller's own token
   - a listing can only be published with a full report and a founder profile
   - the report a listing shows is chosen by the server, never by the request
-  - an investor sees nothing until approved, and cannot approve themselves
+  - anyone can read published startups; only published ones; intros need an account
   - links in profiles are web links, never javascript:
 """
 import jwt
@@ -128,8 +128,7 @@ LISTING = {"startupId": STARTUP, "name": "Alpha", "oneLiner": "Payroll for kiran
 # ---------- the boundary ----------
 
 def test_every_new_endpoint_refuses_anonymous_callers():
-    for path in ("/api/founder", "/api/investor/me", "/api/investor/startups",
-                 f"/api/investor/startups/{STARTUP}"):
+    for path in ("/api/founder", "/api/investor/me"):
         assert client.get(path).status_code in (401, 422), path
     for path, body in (("/api/founder/profile", {"fullName": "x"}),
                        ("/api/founder/listing", LISTING),
@@ -248,10 +247,11 @@ def test_a_rerun_moves_the_listing_to_the_new_report(fake, monkeypatch):
     assert fake.rows("startup_listings")[0]["report_id"] == NEW
 
 
-# ---------- investor side ----------
+# ---------- investor side: open to everyone ----------
 
-def make_investor(fake, approved: bool):
-    fake.rows("investors").append({"user_id": INVESTOR, "full_name": "Iva", "approved": approved})
+def make_investor(fake):
+    fake.rows("investors").append({"user_id": INVESTOR, "full_name": "Iva",
+                                   "contact_email": "iva@x.com"})
 
 
 def publish(fake, overall=7.4):
@@ -263,42 +263,21 @@ def publish(fake, overall=7.4):
                                           "name": "Alpha", "sector": "FinTech"})
 
 
-def test_investor_signup_cannot_approve_itself(fake):
-    r = client.post("/api/investor/profile", headers=auth(INVESTOR),
-                    json={"fullName": "Iva", "approved": True})
-    assert r.status_code == 200, r.text
-    assert r.json()["approved"] is False
-    assert "approved" not in fake.rows("investors")[0]
-
-
-def test_an_unapproved_investor_sees_nothing(fake):
-    publish(fake)
-    make_investor(fake, approved=False)
-    r = client.get("/api/investor/startups", headers=auth(INVESTOR))
-    assert r.status_code == 403
-    assert "approval" in r.json()["detail"]
-
-
-def test_no_investor_profile_sees_nothing(fake):
-    publish(fake)
-    assert client.get("/api/investor/startups", headers=auth(INVESTOR)).status_code == 403
-
-
-def test_an_approved_investor_sees_cards_with_tiers(fake):
+def test_anyone_can_browse_without_an_account(fake):
     publish(fake, overall=5.5)
-    make_investor(fake, approved=True)
-    r = client.get("/api/investor/startups", headers=auth(INVESTOR))
+    r = client.get("/api/investor/startups")
     assert r.status_code == 200, r.text
     card = r.json()["startups"][0]
     assert card["name"] == "Alpha" and card["tier"] == 2
     assert card["founder"]["name"] == "Ojus"
     assert "body" not in card, "cards must not carry the whole report"
+    # a signed-out visitor reads through the anon key, i.e. the database's anon role
+    assert fake.tokens and all(t == "anon-key" for t in fake.tokens)
 
 
-def test_an_approved_investor_sees_the_full_report(fake):
+def test_anyone_can_open_the_full_report(fake):
     publish(fake)
-    make_investor(fake, approved=True)
-    r = client.get(f"/api/investor/startups/{STARTUP}", headers=auth(INVESTOR))
+    r = client.get(f"/api/investor/startups/{STARTUP}")
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["report"]["overall"] == 7.4
@@ -306,15 +285,47 @@ def test_an_approved_investor_sees_the_full_report(fake):
     assert body["introSent"] is False
 
 
+def test_a_signed_in_visitor_reads_with_their_own_token(fake):
+    publish(fake)
+    h = auth(INVESTOR)
+    client.get("/api/investor/startups", headers=h)
+    tok = h["Authorization"].split(" ")[1]
+    assert all(t == tok for t in fake.tokens)
+
+
 def test_an_unlisted_startup_is_not_found(fake):
-    make_investor(fake, approved=True)
-    r = client.get(f"/api/investor/startups/{STARTUP}", headers=auth(INVESTOR))
+    r = client.get(f"/api/investor/startups/{STARTUP}")
     assert r.status_code == 404
+
+
+def test_an_intro_needs_an_account(fake):
+    publish(fake)
+    r = client.post("/api/investor/intro", json={"startupId": STARTUP, "fullName": "Iva"})
+    assert r.status_code == 401
+
+
+def test_the_first_intro_needs_a_name(fake):
+    publish(fake)
+    r = client.post("/api/investor/intro", headers=auth(INVESTOR), json={"startupId": STARTUP})
+    assert r.status_code == 422
+    assert not fake.rows("intro_requests")
+
+
+def test_the_first_intro_saves_who_is_asking(fake):
+    publish(fake)
+    r = client.post("/api/investor/intro", headers=auth(INVESTOR), json={
+        "startupId": STARTUP, "message": "Keen to talk", "fullName": "Iva Rao",
+        "firm": "Chennai Angels", "linkedinUrl": "linkedin.com/in/iva"})
+    assert r.status_code == 200, r.text
+    inv = fake.rows("investors")[0]
+    assert inv["full_name"] == "Iva Rao" and inv["linkedin_url"] == "https://linkedin.com/in/iva"
+    assert inv["contact_email"], "falls back to the sign-in email"
+    assert fake.rows("intro_requests")[0]["founder_id"] == FOUNDER
 
 
 def test_an_intro_is_sent_once(fake):
     publish(fake)
-    make_investor(fake, approved=True)
+    make_investor(fake)
     h = auth(INVESTOR)
     first = client.post("/api/investor/intro", headers=h,
                         json={"startupId": STARTUP, "message": "Keen to talk"})
@@ -322,12 +333,11 @@ def test_an_intro_is_sent_once(fake):
     assert first.json()["alreadySent"] is False
     assert second.json()["alreadySent"] is True
     assert len(fake.rows("intro_requests")) == 1
-    assert fake.rows("intro_requests")[0]["founder_id"] == FOUNDER
 
 
 def test_the_founder_sees_who_asked(fake):
     publish(fake)
-    make_investor(fake, approved=True)
+    make_investor(fake)
     client.post("/api/investor/intro", headers=auth(INVESTOR), json={"startupId": STARTUP})
     r = client.get("/api/founder", headers=auth(FOUNDER))
     intros = r.json()["intros"]

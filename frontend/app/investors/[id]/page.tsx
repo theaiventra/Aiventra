@@ -7,12 +7,12 @@ import { SiteNav } from "@/components/SiteNav";
 import { Avatar, ScoreBadge, TierChip } from "@/components/market/StartupCard";
 import { ReportBody } from "@/components/report/ReportBody";
 import {
-  Button, Card, Chip, Divider, EmptyState, ErrorState, Label, Skeleton, Textarea,
+  Button, Card, Chip, Divider, EmptyState, ErrorState, Field, Input, Label, Skeleton, Textarea,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import {
   COMMITMENT_LABEL, INSTRUMENTS, LEGAL_STATUS, STAGE_LABEL,
-  inr, marketApi, shortDate, type StartupDetail,
+  inr, marketApi, shortDate, type Investor, type StartupDetail,
 } from "@/lib/marketplace";
 import { rememberNext } from "@/lib/supabase";
 
@@ -27,9 +27,11 @@ export default function StartupPage({ params }: { params: { id: string } }) {
       setError({ status: e instanceof ApiError ? e.status : 0, text: e instanceof ApiError ? e.message : String(e) }));
   }, [params.id]);
 
+  // Public: load as soon as we know whether there is a session (the token, if
+  // any, only matters for "intro already sent").
   useEffect(() => {
-    if (account.ready && account.signedIn) load();
-  }, [account.ready, account.signedIn, load]);
+    if (account.ready) load();
+  }, [account.ready, load]);
 
   return (
     <div className="min-h-screen">
@@ -39,20 +41,9 @@ export default function StartupPage({ params }: { params: { id: string } }) {
           <ArrowLeft size={14} /> All startups
         </Link>
 
-        {account.ready && !account.signedIn && (
-          <div className="mt-10">
-            <EmptyState title="Sign in to see this startup"
-              body="Startup profiles and reports are only shown to approved investors."
-              action={<Link href="/login" onClick={() => rememberNext(`/investors/${params.id}`)}><Button size="lg">Sign in</Button></Link>} />
-          </div>
-        )}
-
         {error && (
           <div className="mt-10">
-            {error.status === 403 ? (
-              <EmptyState title="Investor access needed" body={error.text}
-                action={<Link href="/investors"><Button>Go to investor access</Button></Link>} />
-            ) : error.status === 404 ? (
+            {error.status === 404 ? (
               <EmptyState title="Not listed" body="This startup is not listed, or the founder has unpublished it." />
             ) : (
               <ErrorState body={error.text} onRetry={load} />
@@ -60,17 +51,17 @@ export default function StartupPage({ params }: { params: { id: string } }) {
           </div>
         )}
 
-        {account.signedIn && !d && !error && (
+        {!d && !error && (
           <div className="mt-10 space-y-4"><Skeleton className="h-40 w-full" /><Skeleton className="h-96 w-full" /></div>
         )}
 
-        {d && <Detail d={d} />}
+        {d && <Detail d={d} signedIn={account.signedIn} />}
       </div>
     </div>
   );
 }
 
-function Detail({ d }: { d: StartupDetail }) {
+function Detail({ d, signedIn }: { d: StartupDetail; signedIn: boolean }) {
   const { card, listing: l, founder: f } = d;
   return (
     <>
@@ -102,7 +93,7 @@ function Detail({ d }: { d: StartupDetail }) {
         </div>
       </section>
 
-      <Intro startupId={card.startupId} sent={d.introSent} founderName={f?.fullName ?? ""} />
+      <Intro startupId={card.startupId} sent={d.introSent} founderName={f?.fullName ?? ""} signedIn={signedIn} />
 
       {/* the two profiles */}
       <section className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
@@ -199,17 +190,33 @@ function Detail({ d }: { d: StartupDetail }) {
   );
 }
 
-function Intro({ startupId, sent, founderName }: { startupId: string; sent: boolean; founderName: string }) {
+/**
+ * Asking to meet the founder. Browsing needs no account; this does, so the
+ * founder knows who is asking. The first time, it also asks for a name and how
+ * to reach you; after that it remembers.
+ */
+function Intro({ startupId, sent, founderName, signedIn }: {
+  startupId: string; sent: boolean; founderName: string; signedIn: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
+  const [me, setMe] = useState<Investor | null | undefined>(undefined);
+  const [who, setWho] = useState({ fullName: "", firm: "", linkedinUrl: "", contactEmail: "" });
   const [done, setDone] = useState(sent);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
+  useEffect(() => { setDone(sent); }, [sent]);
+  useEffect(() => {
+    if (!open || !signedIn || me !== undefined) return;
+    marketApi.investorMe().then((r) => setMe(r.investor)).catch(() => setMe(null));
+  }, [open, signedIn, me]);
+
   async function send() {
+    if (!me && !who.fullName.trim()) { setErr("Add your name so the founder knows who is asking."); return; }
     setBusy(true); setErr(null);
     try {
-      await marketApi.intro(startupId, message);
+      await marketApi.intro({ startupId, message, ...(me ? {} : who) });
       setDone(true); setOpen(false);
     } catch (e) { setErr(e instanceof ApiError ? e.message : String(e)); } finally { setBusy(false); }
   }
@@ -219,30 +226,54 @@ function Intro({ startupId, sent, founderName }: { startupId: string; sent: bool
       <Card className="mt-8 flex items-center gap-3 p-5">
         <BadgeCheck size={18} className="text-emerald-600" />
         <p className="text-sm text-ink-800 dark:text-ink-200">
-          Intro requested. {founderName || "The founder"} sees your name, firm, LinkedIn and email, and replies if interested.
+          Intro requested. {founderName || "The founder"} sees your name and how to reach you, and replies if interested.
         </p>
       </Card>
     );
   }
-  return (
-    <div className="mt-8">
-      {!open ? (
+  if (!open) {
+    return (
+      <div className="mt-8">
         <Button size="lg" variant="accent" icon={<Send size={15} />} onClick={() => setOpen(true)}>Request an intro</Button>
-      ) : (
-        <Card className="max-w-2xl space-y-4 p-5">
-          <p className="text-sm text-ink-700 dark:text-ink-300">
-            The founder sees your investor profile and this note, and replies by email if interested.
-          </p>
-          <Textarea rows={3} maxLength={1000} placeholder="Why you'd like to talk (optional)"
-            value={message} onChange={(e) => setMessage(e.target.value)} />
-          {err && <ErrorState body={err} />}
-          <div className="flex gap-2">
-            <Button loading={busy} icon={<Send size={14} />} onClick={send}>Send request</Button>
-            <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
-          </div>
-        </Card>
+      </div>
+    );
+  }
+  if (!signedIn) {
+    return (
+      <Card className="mt-8 max-w-2xl p-5">
+        <p className="text-sm text-ink-700 dark:text-ink-300">
+          Sign in to request an intro, so {founderName || "the founder"} knows who is asking. Browsing stays open without an account.
+        </p>
+        <div className="mt-4 flex gap-2">
+          <Link href="/login" onClick={() => rememberNext(`/investors/${startupId}`)}><Button>Sign in</Button></Link>
+          <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+        </div>
+      </Card>
+    );
+  }
+  return (
+    <Card className="mt-8 max-w-2xl space-y-4 p-5">
+      <p className="text-sm text-ink-700 dark:text-ink-300">
+        {founderName || "The founder"} sees your name, how to reach you and this note, and replies by email if interested.
+      </p>
+      {me === null && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Your name"><Input value={who.fullName} maxLength={120} onChange={(e) => setWho({ ...who, fullName: e.target.value })} /></Field>
+          <Field label="Firm or network" optional><Input value={who.firm} maxLength={160} onChange={(e) => setWho({ ...who, firm: e.target.value })} /></Field>
+          <Field label="LinkedIn" optional><Input value={who.linkedinUrl} maxLength={300} onChange={(e) => setWho({ ...who, linkedinUrl: e.target.value })} /></Field>
+          <Field label="Email to reply to" optional hint="Defaults to your sign-in email.">
+            <Input type="email" value={who.contactEmail} maxLength={200} onChange={(e) => setWho({ ...who, contactEmail: e.target.value })} />
+          </Field>
+        </div>
       )}
-    </div>
+      <Textarea rows={3} maxLength={1000} placeholder="Why you'd like to talk (optional)"
+        value={message} onChange={(e) => setMessage(e.target.value)} />
+      {err && <ErrorState body={err} />}
+      <div className="flex gap-2">
+        <Button loading={busy} disabled={me === undefined} icon={<Send size={14} />} onClick={send}>Send request</Button>
+        <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+      </div>
+    </Card>
   );
 }
 
