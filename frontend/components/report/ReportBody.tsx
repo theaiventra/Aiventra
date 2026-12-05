@@ -1,8 +1,9 @@
 "use client";
-import { ArrowRight, Mic, Users } from "lucide-react";
+import { ArrowRight, Mic } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Dial, Radar } from "@/components/report/charts";
+import { PublishBanner } from "@/components/report/PublishBanner";
 import { Meta, Section } from "@/components/report/primitives";
 import {
   Checklist, Competition, Decisions, Edge, Executive, ExportBar, Gtm, Investor, Live,
@@ -103,6 +104,8 @@ export function ReportBody({
       <div className={embedded ? "" : "mx-auto max-w-app px-6"}>
         {/* masthead */}
         <section className="py-12">
+          {/* First thing on a finished report: put it in front of investors. */}
+          {founder && !isSample && <PublishBanner reportKey={reportKey} />}
           <div className="flex flex-wrap items-center gap-2">
             <Label>Investor readiness report</Label>
             {isSample && <Chip tone="caution">Sample</Chip>}
@@ -245,25 +248,6 @@ export function ReportBody({
               subtitle="Tick these off as you go.">
               <Checklist items={report.checklist} />
             </Section>
-            )}
-
-            {founder && !isSample && (
-              <div className="no-print rounded-lg border border-accent-600/30 bg-accent-50/60 p-7 dark:border-accent-400/30 dark:bg-accent-500/10">
-                <Label>Get found</Label>
-                <p className="mt-3 text-h2 text-ink-900 dark:text-ink-50">
-                  Show this startup to investors.
-                </p>
-                <p className="measure mt-2 text-sm leading-relaxed text-ink-600 dark:text-ink-400">
-                  Add your founder profile and your startup&rsquo;s details, then publish. Your profile
-                  and this full report then appear on Aiventra&rsquo;s investor page, open to anyone.
-                  Nothing is shown until you press Publish, and you can unpublish at any time.
-                </p>
-                <div className="mt-5">
-                  <Link href="/founder">
-                    <Button size="lg" variant="accent" icon={<Users size={15} />}>Create your investor profile</Button>
-                  </Link>
-                </div>
-              </div>
             )}
 
             {founder && (

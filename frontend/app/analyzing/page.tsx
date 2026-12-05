@@ -73,7 +73,12 @@ export default function Analyzing() {
           questionsAsked: (s.transcript ?? []).length,
           finishedEarly: Boolean(s.finishedEarly),
         });
-        if (saved?.startupId) saveSession({ startupId: saved.startupId });
+        if (saved?.startupId) {
+          saveSession({
+            startupId: saved.startupId,
+            ...(kind === "full" ? { savedReportId: (report as { id?: string }).id } : {}),
+          });
+        }
       } catch (e) {
         console.warn("could not save this run to your account", e);
       }

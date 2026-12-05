@@ -226,6 +226,9 @@ export interface SessionState {
   /** Set once a run has been saved, so later runs update the same startup
       rather than creating a new one each time. */
   startupId?: string;
+  /** The id of the full report last saved to the account, so the report
+      page knows whether it still has to save it before publishing. */
+  savedReportId?: string;
   finishedEarly?: boolean;
 }
 
