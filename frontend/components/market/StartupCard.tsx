@@ -44,11 +44,20 @@ export function ScoreBadge({ overall, size = "md" }: { overall: number | null; s
   );
 }
 
+/** The label every sample carries, on its card and its page. */
+export function SampleChip() {
+  return (
+    <Chip className="bg-accent-500/10 text-accent-700 dark:bg-accent-400/10 dark:text-accent-300">Sample</Chip>
+  );
+}
+
 /**
  * What an investor scrolls through. With href it is a link to the startup's
  * page; without (the founder's preview) it is just the card.
  */
-export function StartupCard({ data, href }: { data: StartupCardData; href?: string }) {
+export function StartupCard({ data, href, sample = false }: {
+  data: StartupCardData; href?: string; sample?: boolean;
+}) {
   const inner = (
     <div className={cn(
       "group flex h-full flex-col rounded-xl border border-ink-200/70 bg-white p-5 transition-[border-color,box-shadow] dark:border-ink-800 dark:bg-ink-900/50",
@@ -72,13 +81,14 @@ export function StartupCard({ data, href }: { data: StartupCardData; href?: stri
       </p>
 
       <div className="mt-4 flex flex-wrap gap-1.5">
+        {sample && <SampleChip />}
         <TierChip tier={data.tier} />
         {data.raising && (
           <Chip>Raising{data.raiseAmountInr ? ` ${inr(data.raiseAmountInr)}` : ""}</Chip>
         )}
-        {data.tractionVerified && (
-          <Chip tone="good"><BadgeCheck size={11} /> Traction verified</Chip>
-        )}
+        {data.tractionVerified
+          ? <Chip tone="good"><BadgeCheck size={11} /> Revenue verified</Chip>
+          : <Chip>Not verified</Chip>}
         {data.dpiitRecognised && <Chip>DPIIT</Chip>}
       </div>
 
