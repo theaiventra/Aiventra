@@ -8,6 +8,35 @@ import { ApiError, loadSession, memoryApi, saveSession } from "@/lib/api";
 import { rememberNext } from "@/lib/supabase";
 
 /**
+ * Make sure the report just finished is saved to the signed-in account, and
+ * return its startup id when known.
+ *
+ * Only the report from the interview just finished can be saved from here:
+ * that is the one whose answers are still in this browser. A founder who was
+ * signed out during the interview would otherwise have nothing to publish or
+ * verify, and have to redo thirty questions.
+ */
+export async function saveReportToAccount(reportKey: string): Promise<string | undefined> {
+  const s = loadSession();
+  if (s.report?.id === reportKey && s.profile && s.savedReportId !== reportKey) {
+    const saved = await memoryApi.saveRun({
+      profile: s.profile,
+      checklist: s.checklist ?? [],
+      depth: "full",
+      report: s.report,
+      startupId: s.startupId,
+      questionsAsked: (s.transcript ?? []).length,
+      finishedEarly: Boolean(s.finishedEarly),
+    });
+    if (saved?.startupId) {
+      saveSession({ startupId: saved.startupId, savedReportId: reportKey });
+      return saved.startupId;
+    }
+  }
+  return s.report?.id === reportKey ? s.startupId : undefined;
+}
+
+/**
  * The first thing a founder sees on a finished report: put it in front of
  * investors. One button, whatever state they are in:
  *
@@ -34,21 +63,7 @@ export function PublishBanner({ reportKey }: { reportKey: string }) {
     }
     setBusy(true);
     try {
-      const s = loadSession();
-      // Only the report from the interview just finished can be saved from
-      // here: that is the one whose answers are still in this browser.
-      if (s.report?.id === reportKey && s.profile && s.savedReportId !== reportKey) {
-        const saved = await memoryApi.saveRun({
-          profile: s.profile,
-          checklist: s.checklist ?? [],
-          depth: "full",
-          report: s.report,
-          startupId: s.startupId,
-          questionsAsked: (s.transcript ?? []).length,
-          finishedEarly: Boolean(s.finishedEarly),
-        });
-        if (saved?.startupId) saveSession({ startupId: saved.startupId, savedReportId: reportKey });
-      }
+      await saveReportToAccount(reportKey);
       router.push("/founder");
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Could not save your report. Try again.");

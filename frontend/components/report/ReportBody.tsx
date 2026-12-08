@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Dial, Radar } from "@/components/report/charts";
 import { PublishBanner } from "@/components/report/PublishBanner";
+import { VerifyPayments } from "@/components/report/VerifyPayments";
 import { Meta, Section } from "@/components/report/primitives";
 import {
   Checklist, Competition, Decisions, Edge, Executive, ExportBar, Gtm, Investor, Live,
@@ -106,6 +107,8 @@ export function ReportBody({
         <section className="py-12">
           {/* First thing on a finished report: put it in front of investors. */}
           {founder && !isSample && <PublishBanner reportKey={reportKey} />}
+          {/* Then: prove the revenue is real, so investors see "Revenue verified". */}
+          {founder && !isSample && <VerifyPayments reportKey={reportKey} />}
           <div className="flex flex-wrap items-center gap-2">
             <Label>Investor readiness report</Label>
             {isSample && <Chip tone="caution">Sample</Chip>}
