@@ -57,7 +57,9 @@ class Settings:
     MAX_TURNS: int = 20
     MAX_FOLLOWUPS: int = 2
     MAX_ANSWER_CHARS: int = 4000
-    MAX_TRANSCRIPT_TURNS: int = 30
+    # Must stay at or above the longest interview (DEPTH_CONFIG max_turns: full = 36),
+    # or /api/interview/turn refuses the founder's last few answers with a 413.
+    MAX_TRANSCRIPT_TURNS: int = 40
 
     def has_any_key(self) -> bool:
         return bool(self.anthropic_key or self.gemini_key)
