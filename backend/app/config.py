@@ -26,6 +26,14 @@ class Settings:
     supabase_jwt_secret: str = os.getenv("SUPABASE_JWT_SECRET", "").strip()
     env: str = os.getenv("ENV", "development")
 
+    # --- The automatic first check of an uploaded revenue PDF ---
+    # A password for exactly one thing: storing that check's result, through the
+    # record_proof_check() function in migrations/006. It is NOT the service_role
+    # key and opens nothing else. Migration 006 creates it; copy it from there
+    # into Render. Empty means the automatic check is switched off and proofs
+    # are reviewed by hand only, as before.
+    proof_check_secret: str = os.getenv("PROOF_CHECK_SECRET", "").strip()
+
     model_chain: list[str] = [
         m.strip() for m in os.getenv(
             "MODEL_CHAIN",

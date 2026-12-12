@@ -12,7 +12,8 @@ from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
-from . import analyst, db, engine, evaluator, explain, glossary, investor, marketplace, memory, pdf, pitch, questioner
+from . import (analyst, db, engine, evaluator, explain, glossary, investor, marketplace, memory,
+               pdf, pitch, proofcheck, questioner)
 from .config import get_settings
 from .auth import Principal, optional_user, require_user
 from . import model_client
@@ -202,6 +203,10 @@ async def health():
         # Which commit is actually running. "Pushed" is not "deployed": a failed
         # Render build keeps serving the old code with no sign of it here.
         "commit": os.getenv("RENDER_GIT_COMMIT", "")[:7] or None,
+        # Is the automatic check of revenue PDFs on? True/false only, never the
+        # secret. Both must be true, and migration 006 must have been run.
+        "proofCheck": {"secret": bool(settings.proof_check_secret),
+                       "pdfReader": proofcheck.HAVE_PYPDF},
         # Reason codes for the last few model failures, newest last. No keys, no
         # founder text — see model_client._note.
         "recentModelFailures": list(model_client.RECENT_FAILURES)[-8:],
@@ -650,3 +655,23 @@ async def startup_detail(startup_id: str, who: Optional[Principal] = Depends(opt
 async def request_intro(body: marketplace.IntroIn, who: Principal = Depends(require_user)):
     _storage()
     return await _guarded(marketplace.request_intro(who, body))
+
+
+# ---------------------------------------------------------------- revenue proof: first check
+# The founder's browser uploads the PDF straight to a private bucket, then calls
+# this. The server fetches the file with the founder's own token, looks at it,
+# has Claude read it, and stores what it found. It never switches the
+# "Revenue verified" badge on: a person on the team does that (see proofcheck.py).
+
+
+class ProofCheckRequest(BaseModel):
+    proofId: str = Field(min_length=10, max_length=60)
+    # The upload card says an AI model reads the file. The check runs only when
+    # the browser confirms the founder was shown that.
+    consent: bool = False
+
+
+@app.post("/api/revenue-proof/check")
+async def check_revenue_proof(req: ProofCheckRequest, who: Principal = Depends(require_user)):
+    _storage()
+    return await _guarded(proofcheck.run(who, req.proofId, req.consent))

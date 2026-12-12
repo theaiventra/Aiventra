@@ -6,6 +6,7 @@ down. Every entry in the chain is tried in order. Rule 4: every third-party call
 has a timeout and is guarded.
 """
 import asyncio
+import functools
 import json
 import logging
 import os
@@ -90,19 +91,30 @@ def _claude_5_or_later(model: str) -> bool:
     return bool(m) and int(m.group(1)) >= 5
 
 
-def _anthropic_body(model: str, system: str, prompt: str, max_tokens: int) -> dict:
+def _anthropic_body(model: str, system: str, prompt: str, max_tokens: int,
+                    document: Optional[str] = None) -> dict:
     """The request body for one Claude call.
 
     Never sends temperature: current models (Sonnet 5.5, Haiku 5.5) reject it
     with a 400, which would fail every call. On 5-generation models thinking is
     on by default and counts toward max_tokens, so it is turned down and given
     the same headroom as Gemini — the caller's number stays the answer size.
+
+    document: a PDF as base64. It goes first, as a document block, with the
+    question after it (the order the Claude docs give for PDFs).
     """
+    content: object = prompt
+    if document:
+        content = [
+            {"type": "document",
+             "source": {"type": "base64", "media_type": "application/pdf", "data": document}},
+            {"type": "text", "text": prompt},
+        ]
     body = {
         "model": model,
         "max_tokens": max_tokens,
         "system": system,
-        "messages": [{"role": "user", "content": prompt}],
+        "messages": [{"role": "user", "content": content}],
     }
     if _claude_5_or_later(model):
         effort = _effort_now()
@@ -139,11 +151,16 @@ def _anthropic_text(data: dict, model: str) -> str:
     return text
 
 
-async def _anthropic(model: str, system: str, prompt: str, max_tokens: int, temperature: float) -> str:
+async def _anthropic(model: str, system: str, prompt: str, max_tokens: int, temperature: float,
+                     document: Optional[str] = None) -> str:
     s = get_settings()
     if not s.anthropic_key:
         raise _Retryable("no anthropic key")
-    async with httpx.AsyncClient(timeout=EFFORT_TIMEOUT.get(_effort_now(), 90.0)) as client:
+    timeout = EFFORT_TIMEOUT.get(_effort_now(), 90.0)
+    if document:
+        # Reading every page of a PDF takes far longer than a short text answer.
+        timeout = max(timeout, PDF_TIMEOUT)
+    async with httpx.AsyncClient(timeout=timeout) as client:
         r = await client.post(
             ANTHROPIC_URL,
             headers={
@@ -151,9 +168,9 @@ async def _anthropic(model: str, system: str, prompt: str, max_tokens: int, temp
                 "anthropic-version": "2023-06-01",
                 "content-type": "application/json",
             },
-            json=_anthropic_body(model, system, prompt, max_tokens),
+            json=_anthropic_body(model, system, prompt, max_tokens, document),
         )
-    if r.status_code in (400, 401, 403, 404, 429, 500, 502, 503, 529):
+    if r.status_code in (400, 401, 403, 404, 413, 429, 500, 502, 503, 529):
         e = _anthropic_failure(model, r.status_code, r.text)
         retry_after = r.headers.get("retry-after") if hasattr(r, "headers") else None
         try:
@@ -179,6 +196,8 @@ EFFORT_HEADROOM = {"low": THINKING_HEADROOM, "medium": 6000, "high": 12000,
                    "xhigh": 20000, "max": 32000}
 # Deeper thinking also takes longer. A timeout sized for "low" would cut "max" off.
 EFFORT_TIMEOUT = {"low": 90.0, "medium": 120.0, "high": 180.0, "xhigh": 240.0, "max": 300.0}
+# A call that carries a PDF: Claude reads each page as text and as an image.
+PDF_TIMEOUT = 240.0
 
 
 # ------------------------------------------------- choosing the model per request
@@ -390,6 +409,47 @@ async def complete(
     finally:
         _EFFORT.reset(effort)
     raise AllModelsFailed(f"every model in the chain failed. last error: {last}")
+
+
+async def complete_pdf(prompt: str, pdf_b64: str, *, system: str = "", max_tokens: int = 2000,
+                       effort: str = "medium") -> tuple[str, str]:
+    """Ask Claude about one PDF. Returns (answer, the model that gave it).
+
+    Claude only, on purpose. The PDF here is a founder's bank statement, and the
+    upload card names the one company whose model reads it. Falling through to
+    another provider, as complete() does, would send it somewhere the founder
+    was never told about. So the chain is the Claude models already configured,
+    in order, and nothing else.
+    """
+    s = get_settings()
+    if not s.anthropic_key:
+        raise NoAPIKey("Reading a PDF needs ANTHROPIC_API_KEY on the server.")
+    chain: list[str] = []
+    for entry in (*chain_for("main"), *chain_for("checker")):
+        if entry.startswith("anthropic:") and entry not in chain:
+            chain.append(entry)
+    if not chain:
+        raise AllModelsFailed("no Claude model in MODEL_CHAIN or EVALUATOR_CHAIN to read a PDF")
+    fn = functools.partial(_anthropic, document=pdf_b64)
+    last: Optional[Exception] = None
+    token = _EFFORT.set(effort if effort in EFFORTS else ANTHROPIC_EFFORT)
+    try:
+        for entry in chain:
+            model = entry.partition(":")[2]
+            try:
+                text = await _call_with_retry(fn, entry, model, system, prompt, max_tokens, 0.0)
+                return text, entry
+            except (_Retryable, httpx.TimeoutException, httpx.HTTPError) as e:
+                # Never the exception text of an httpx error: it can carry the body.
+                log.warning("model %s could not read the PDF, trying the next: %s", entry,
+                            e.why if isinstance(e, _Retryable) else type(e).__name__)
+                _note(entry, e.why if isinstance(e, _Retryable) else type(e).__name__)
+                last = e
+    finally:
+        _EFFORT.reset(token)
+    raise AllModelsFailed(
+        f"no Claude model could read the PDF. last error: "
+        f"{last.why if isinstance(last, _Retryable) else type(last).__name__}")
 
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
