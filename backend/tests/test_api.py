@@ -25,7 +25,7 @@ requires_weasyprint = pytest.mark.skipif(
 )
 
 from app import (analyst, competitors, evaluator, investor, market, pitch,
-                 plan, questioner, signals)
+                 plan, questioner, screening, signals)
 from app.main import app
 
 client = TestClient(app)
@@ -163,6 +163,23 @@ def stub_models(monkeypatch):
         }
     monkeypatch.setattr(analyst, "complete_json", fake_analyst_json)
 
+    # The screening checklist has its own model calls, one per group of questions.
+    async def fake_screening_json(prompt, **k):
+        answers = {
+            # true, and quoted exactly
+            "N2": {"id": "N2", "answer": "yes", "quote": "I spoke to 15 founders."},
+            # a yes with a quote the founder never said — the gate must refuse it
+            "T2": {"id": "T2", "answer": "yes", "quote": "Three customers have paid us."},
+            # a yes with no quote at all
+            "F4": {"id": "F4", "answer": "yes", "quote": ""},
+        }
+        return {"items": [
+            answers.get(i.id, {"id": i.id, "answer": "no", "quote": "",
+                               "missing": "Nothing was said about this."})
+            for i in screening.CHECKLIST if f"\n{i.id}. " in prompt
+        ] + [{"id": "ZZ", "answer": "yes", "quote": "I spoke to 15 founders."}]}
+    monkeypatch.setattr(screening, "complete_json", fake_screening_json)
+
     # The competitor pipeline talks to the web and to its own model call. Stub both,
     # so report tests exercise the report and not the network.
     async def fake_competitor_json(prompt, **k):
@@ -296,7 +313,7 @@ def test_start_returns_first_question_and_full_checklist():
     body = r.json()
     assert body["reply"]["role"] == "ai"
     assert body["reply"]["area"] == "problem_evidence"
-    assert len(body["checklist"]) == 15
+    assert len(body["checklist"]) == 18
 
 
 def test_vague_answer_produces_a_follow_up_on_the_same_area():
@@ -778,6 +795,67 @@ def test_a_report_saved_before_these_fields_existed_still_loads():
     assert "Business risks" in html
 
 
+# ---------- the screening checklist, end to end ----------
+
+def test_the_report_carries_the_screening_checklist():
+    sc = _full_report()["screening"]
+    assert sc["available"] is True
+    assert sc["version"] == screening.VERSION
+    assert len(sc["items"]) == len(screening.CHECKLIST)
+    assert "ZZ" not in {i["id"] for i in sc["items"]}, "a question the model invented was kept"
+
+
+def test_a_yes_is_only_a_yes_with_the_founders_exact_words():
+    by_id = {i["id"]: i for i in _full_report()["screening"]["items"]}
+    assert by_id["N2"]["answer"] == "yes"
+    assert by_id["N2"]["proof"] == "I spoke to 15 founders."
+    assert by_id["N2"]["points"] == 3
+    # The model said yes to T2 and quoted words that are not in the transcript.
+    # Traction was never asked about in this interview, so it is left out of the
+    # score rather than counted for or against.
+    assert by_id["T2"]["answer"] == "not_asked"
+    assert by_id["T2"]["points"] == 0 and by_id["T2"]["proof"] == ""
+    assert "Three customers" not in json.dumps(_full_report()["screening"])
+
+
+def test_the_screening_score_is_added_up_by_python():
+    sc = _full_report()["screening"]
+    counted = [i for i in sc["items"] if i["answer"] in ("yes", "no")]
+    assert sc["earned"] == sum(i["points"] for i in counted) == 3
+    assert sc["possible"] == sum(i["weight"] for i in counted)
+    assert sc["score"] == round(sc["earned"] / sc["possible"] * 10, 1)
+    assert sc["yes"] + sc["no"] + sc["notAsked"] + sc["notChecked"] == len(sc["items"])
+
+
+def test_a_failed_screening_call_never_costs_the_report(monkeypatch):
+    async def broken(prompt, **k):
+        raise RuntimeError("provider down")
+    monkeypatch.setattr(screening, "complete_json", broken)
+    report = _full_report()
+    assert len(report["scores"]) == 13, "the rest of the report must survive"
+    assert report["screening"]["available"] is False
+    assert report["screening"]["score"] == 0
+
+
+def test_the_pdf_prints_the_screening_checklist_with_its_proof():
+    from app import pdf
+    from app.models import Report
+    html = pdf.build_html(Report.model_validate(_full_report()))
+    assert "Screening checklist" in html
+    assert "I spoke to 15 founders." in html
+    assert "It does not predict success" in html
+
+
+def test_a_report_saved_before_the_screening_checklist_still_loads():
+    from app import pdf
+    from app.models import Report
+    old = _full_report()
+    del old["screening"]
+    report = Report.model_validate(old)
+    assert report.screening.available is False
+    assert "Screening checklist" not in pdf.build_html(report)
+
+
 def test_report_rejects_empty_transcript():
     r = client.post("/api/report", json={"profile": PROFILE, "transcript": []})
     assert r.status_code == 422
@@ -891,7 +969,7 @@ def test_full_start_returns_every_area():
     was writing a go-to-market section and Product and Team scores from areas the
     interview never asked about, which is why real reports read thin."""
     r = client.post("/api/interview/start", json={"profile": PROFILE, "depth": "full"})
-    assert len(r.json()["checklist"]) == 15
+    assert len(r.json()["checklist"]) == 18
 
 
 def test_quick_report_has_the_compact_shape():

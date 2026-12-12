@@ -18,9 +18,9 @@ from .models import (
     InvestorPerspective,
     LiveIntelligence, MarketIntelligence,
     InvestorQuestion, MarketCard, Milestone, ProblemValidation, Report, Risk,
-    RoadmapItem, StartupProfile, Swot, ToneBlock, Turn,
+    RoadmapItem, Screening, StartupProfile, Swot, ToneBlock, Turn,
 )
-from . import competitors, market, plan, rubric, signals
+from . import competitors, market, plan, rubric, screening, signals
 from .model_client import complete_json
 from .verify import strip_unsupported_claims, transcript_text
 
@@ -330,16 +330,27 @@ async def _competitive(profile: StartupProfile, transcript: list[Turn]):
         return CompetitiveIntelligence()
 
 
+async def _screening(profile: StartupProfile, transcript: list[Turn]):
+    """Never let the screening checklist lose the whole report. A failure here
+    leaves it marked unavailable; it never invents answers."""
+    try:
+        return await screening.build(profile, transcript)
+    except Exception as e:
+        log.warning("screening checklist failed: %s", e)
+        return Screening()
+
+
 async def build_report(profile: StartupProfile, transcript: list[Turn],
                        checklist: Optional[list[AreaState]] = None) -> Report:
     ctx = _ctx(profile, transcript)
-    scores_d, pm_d, comp_d, mg_d, rs_d, inv_d, q_d, competitive, market_research, live = \
+    scores_d, pm_d, comp_d, mg_d, rs_d, inv_d, q_d, competitive, market_research, live, screened = \
         await asyncio.gather(
             _scores(ctx), _problem_market(ctx), _competition(ctx), _model_gtm(ctx),
             _risks_swot(ctx), _investor(ctx), _questions(ctx),
             _competitive(profile, transcript),
             _market_research(profile, transcript, checklist or []),
             _live(profile, transcript),
+            _screening(profile, transcript),
         )
     # Kept so the existing field reads below do not all have to change.
     cmg_d = {**comp_d, **mg_d}
@@ -525,6 +536,7 @@ async def build_report(profile: StartupProfile, transcript: list[Turn],
         competitors=comp_list, competitive=competitive, competitivePosition=position,
         marketResearch=market_research, live=live, businessModel=business, gtm=gtm, risks=risks,
         swot=swot, investor=investor, questions=questions, roadmap=roadmap, checklist=checklist,
+        screening=screened,
     )
 
     # The decisions agent runs LAST, because it is the only one that reads the

@@ -39,6 +39,8 @@ table.comp tr { page-break-inside: avoid; }
 .quote { font-style: italic; color: #334155; border-left: 2pt solid #cbd5e1; padding-left: 8pt; margin: 4pt 0 8pt; }
 .sev { font-size: 8pt; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; }
 .cat { font-size: 8pt; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em; }
+table.chk td.a { white-space: nowrap; font-weight: bold; }
+table.chk .proof { font-style: italic; color: #334155; }
 """
 
 
@@ -78,6 +80,48 @@ def _section(title: str, inner: str) -> str:
 
 def _sub(title: str, inner: str) -> str:
     return f"<h3>{escape(title)}</h3>{inner}" if inner else ""
+
+
+_ANSWER = {"yes": "Yes", "no": "No", "not_asked": "Not asked", "not_checked": "Not checked"}
+
+
+def _screening(report: Report) -> str:
+    """The screening checklist: the score, how much of the checklist it rests on,
+    and every question with its answer and the founder's words behind a yes.
+    Empty for a report saved before the checklist existed."""
+    sc = report.screening
+    if not sc.available:
+        return ""
+    e = escape
+    answered = sc.yes + sc.no
+    left_out = []
+    if sc.notAsked:
+        left_out.append(f"{sc.notAsked} not asked in the interview")
+    if sc.notChecked:
+        left_out.append(f"{sc.notChecked} could not be checked")
+    head = (
+        f'<p><span class="overall" style="font-size:20pt;color:{_tone_colour(sc.score)}">{sc.score:.1f}</span>'
+        f'<span style="color:#64748b"> / 10 &middot; {sc.earned} of {sc.possible} points, '
+        f"from {answered} of {len(sc.items)} questions</span></p>"
+        + '<p class="note">Each question is answered yes or no from the founder\'s own words. '
+        + "A yes needs an exact quote, and fixed rules add up the points. "
+        + (f"Left out of the score: {e(', '.join(left_out))}. " if left_out else "")
+        + "It shows how much of the checklist is evidenced. It does not predict success.</p>"
+    )
+    rows = ""
+    for area in dict.fromkeys(i.area for i in sc.items):
+        rows += f'<tr><td colspan="3"><span class="cat">{e(area)}</span></td></tr>'
+        for i in (x for x in sc.items if x.area == area):
+            detail = (f'<br><span class="proof">&ldquo;{e(i.proof)}&rdquo;</span>' if i.proof
+                      else f'<br><span class="t">{e(i.note)}</span>' if i.note else "")
+            pts = f"{i.points} / {i.weight}" if i.answer in ("yes", "no") else "&mdash;"
+            rows += (f'<tr><td>{e(i.question)}{detail}</td>'
+                     f'<td class="a">{_ANSWER.get(i.answer, "")}</td><td class="a">{pts}</td></tr>')
+    return (
+        "<h2>Screening checklist</h2>" + head
+        + '<table class="comp chk"><thead><tr><th>Question</th><th>Answer</th><th>Points</th>'
+        + "</tr></thead><tbody>" + rows + "</tbody></table>"
+    )
 
 
 def build_html(report: Report) -> str:
@@ -241,6 +285,7 @@ def build_html(report: Report) -> str:
 <span style="color:#64748b"> / 10 overall</span></p>
 {summary}
 <h2>Readiness scores</h2><div class="grid">{chips}</div>
+{_screening(report)}
 {problem}
 {_section("Market", market)}
 {competition}

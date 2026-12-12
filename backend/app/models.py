@@ -19,6 +19,12 @@ class ProbeArea(str, Enum):
     MOAT = "moat"
     LONG_TERM_VISION = "long_term_vision"
     FOUNDER_FIT = "founder_fit"
+    # Added for the screening checklist (app/screening.py). Ten of its questions
+    # were about things the interview never raised. These three areas raise them,
+    # in as few questions as will still get an answer.
+    COMPANY_SETUP = "company_setup"
+    FUNDING = "funding"
+    NEXT_STEPS = "next_steps"
 
 
 # Shown to the user in the progress rail. Deliberately plain: "Moat" and
@@ -39,6 +45,9 @@ AREA_LABELS: dict[ProbeArea, str] = {
     ProbeArea.MOAT: "Staying ahead",
     ProbeArea.LONG_TERM_VISION: "Long-term vision",
     ProbeArea.FOUNDER_FIT: "Your background",
+    ProbeArea.COMPANY_SETUP: "Company basics",
+    ProbeArea.FUNDING: "Money and support",
+    ProbeArea.NEXT_STEPS: "Plan and risks",
 }
 
 # What each question is trying to learn. Same research objective as before,
@@ -75,6 +84,16 @@ AREA_INTENT: dict[ProbeArea, str] = {
         "what change they would like their company to create in their industry over the next five to ten years",
     ProbeArea.FOUNDER_FIT:
         "their background with this problem and what they understand about it that others might not",
+    ProbeArea.COMPANY_SETUP:
+        "the practical setup of the company: whether anyone works on it full time, whether it is "
+        "registered, whether the founders have agreed the ownership split in writing, and whether "
+        "they have a mentor or advisor and what that person has helped with",
+    ProbeArea.FUNDING:
+        "how many months they can keep going on the money they have, what they would spend new "
+        "funding on, and what specific help they want from an incubator",
+    ProbeArea.NEXT_STEPS:
+        "their next two milestones with target dates, the biggest risk to the startup and what they "
+        "are doing about it, and one thing they have changed because of customer or mentor feedback",
 }
 
 # Short, optional guidance shown under the question. Only where it genuinely helps.
@@ -109,6 +128,12 @@ AREA_HINTS: dict[ProbeArea, str] = {
         "Think beyond what your product does today. There is no need to predict the future accurately \u2014 a rough direction is fine, and \u201cI have not thought that far ahead yet\u201d is a perfectly good answer.",
     ProbeArea.FOUNDER_FIT:
         "Relevant work, study, or personal experience with the problem all count.",
+    ProbeArea.COMPANY_SETUP:
+        "Tick what is true today. If you have a mentor, their name and what they helped with is the useful part. None of these yet is a fine answer.",
+    ProbeArea.FUNDING:
+        "A rough number of months is fine, and so is \u201cwe have not raised or spent anything yet\u201d. For help, think of a lab, a kind of mentor, customers or funding.",
+    ProbeArea.NEXT_STEPS:
+        "Two milestones with rough dates is enough. For the risk, say what you are doing about it.",
 }
 
 # Questions about the future cannot be judged the way factual ones are. An
@@ -144,6 +169,12 @@ DEPTH_CONFIG: dict[str, dict] = {
     "full": {"max_followups": 2, "max_turns": 36, "label": "Full analysis"},
 }
 
+# Asked last in every archetype, after the fifteen areas about the business
+# itself and before any of them is gone back to for more depth.
+CHECKLIST_AREAS: list["ProbeArea"] = [
+    ProbeArea.COMPANY_SETUP, ProbeArea.FUNDING, ProbeArea.NEXT_STEPS,
+]
+
 ARCHETYPES: dict[str, dict] = {
     "seed_vc": {
         "voice": "A seed investor doing diligence. Direct and efficient, but courteous. Asks for specifics without demanding them.",
@@ -154,6 +185,7 @@ ARCHETYPES: dict[str, dict] = {
             ProbeArea.BUSINESS_MODEL, ProbeArea.PRICING, ProbeArea.MARKET_SIZE,
             ProbeArea.GTM, ProbeArea.MOAT, ProbeArea.WHY_NOW,
             ProbeArea.TEAM, ProbeArea.EXECUTION, ProbeArea.FOUNDER_FIT, ProbeArea.LONG_TERM_VISION,
+            *CHECKLIST_AREAS,
         ],
     },
     "incubator_panel": {
@@ -165,6 +197,7 @@ ARCHETYPES: dict[str, dict] = {
             ProbeArea.BUSINESS_MODEL, ProbeArea.PRICING, ProbeArea.GTM,
             ProbeArea.MARKET_SIZE, ProbeArea.TEAM, ProbeArea.EXECUTION, ProbeArea.LONG_TERM_VISION,
             ProbeArea.TRACTION, ProbeArea.MOAT,
+            *CHECKLIST_AREAS,
         ],
     },
     "angel": {
@@ -176,6 +209,7 @@ ARCHETYPES: dict[str, dict] = {
             ProbeArea.LONG_TERM_VISION, ProbeArea.MOAT, ProbeArea.FREE_SUBSTITUTE,
             ProbeArea.TRACTION, ProbeArea.MARKET_SIZE, ProbeArea.BUSINESS_MODEL,
             ProbeArea.PRICING, ProbeArea.GTM, ProbeArea.EXECUTION,
+            *CHECKLIST_AREAS,
         ],
     },
 }
@@ -696,6 +730,66 @@ class ChecklistItem(BaseModel):
     group: str = "Now"
 
 
+# yes         the founder's own words meet the bar, and the words are quoted
+# no          the interview raised it and the bar was not met
+# not_asked   the interview never raised it, so it is left out of the score
+# not_checked the model call for it failed, so it is left out of the score
+ScreeningAnswer = Literal["yes", "no", "not_asked", "not_checked"]
+
+
+class ScreeningItem(BaseModel):
+    """One yes/no question from the screening checklist, as it was answered.
+
+    The question, the bar and the weight are copied in from screening.py, so a
+    saved report still shows exactly what was asked after the checklist changes.
+    """
+    id: str
+    area: str
+    question: str
+    countsAsYes: str = ""
+    """Which published selection criteria or research the question comes from."""
+    basedOn: str = ""
+    weight: int = 1
+    answer: ScreeningAnswer = "not_checked"
+    """The weight when the answer is yes, otherwise 0. Set by Python."""
+    points: int = 0
+    """The founder's exact words behind a yes. A yes without them is not a yes."""
+    proof: str = ""
+    """For a no: what would turn it into a yes."""
+    note: str = ""
+
+
+class ScreeningArea(BaseModel):
+    area: str
+    earned: int = 0
+    possible: int = 0
+
+
+class Screening(BaseModel):
+    """The screening checklist for one interview.
+
+    The model answers each question yes or no and quotes the founder. Python
+    checks the quote, decides what was never asked, and adds up the score. The
+    model never sees or sets a number.
+    """
+    version: str = ""
+    """False when nothing could be scored: an older report, or both model calls failed."""
+    available: bool = False
+    """earned / possible, out of 10."""
+    score: float = 0.0
+    earned: int = 0
+    """The points of every question answered yes or no."""
+    possible: int = 0
+    """The points of every question on the checklist."""
+    totalPossible: int = 0
+    yes: int = 0
+    no: int = 0
+    notAsked: int = 0
+    notChecked: int = 0
+    areas: list[ScreeningArea] = []
+    items: list[ScreeningItem] = []
+
+
 class ExecutiveSummary(BaseModel):
     """The front page: top strengths, top weaknesses, the risks that could stop
     this succeeding, and the recommended actions in priority order."""
@@ -730,6 +824,9 @@ class Report(BaseModel):
     questions: list[InvestorQuestion] = []
     roadmap: list[RoadmapItem] = []
     checklist: list[ChecklistItem] = []
+    """The yes/no screening checklist. Not the action checklist above, and not
+    the interview's own checklist of areas."""
+    screening: Screening = Screening()
 
 
 class ReportRequest(BaseModel):

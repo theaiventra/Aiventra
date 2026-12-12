@@ -28,6 +28,7 @@ const AREAS = [
   "Problem evidence", "Customer", "Why now", "Free alternatives", "Product",
   "Market size", "Go-to-market", "Pricing", "Team", "Execution",
   "Traction", "Business model", "Moat", "Long-term vision", "Founder fit",
+  "Company basics", "Money and support", "Plan and risks",
 ];
 
 /* ============================ hero visual ============================ */
@@ -619,7 +620,7 @@ export default function Landing() {
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.35 }}
             className="mt-14 grid grid-cols-2 gap-y-3 border-t border-ink-300/70 pt-5 font-mono text-mono-xs uppercase text-ink-500 sm:flex sm:justify-between dark:border-ink-800"
           >
-            <span>15 areas examined</span>
+            <span>18 areas examined</span>
             <span>Revenue verified</span>
             <span>3 tiers</span>
             <span>Every source linked</span>
@@ -632,9 +633,9 @@ export default function Landing() {
         <ProductWindow />
       </section>
 
-      {/* ---------- the fifteen areas, as a slow ribbon ---------- */}
+      {/* ---------- the eighteen areas, as a slow ribbon ---------- */}
       <section className="py-14">
-        <p className="label text-center">Fifteen areas, read the way an investor reads a startup</p>
+        <p className="label text-center">Eighteen areas, read the way an investor reads a startup</p>
         <div className="fade-x mt-6 overflow-hidden">
           <div className="flex w-max animate-marquee gap-2.5 hover:[animation-play-state:paused]">
             {[...AREAS, ...AREAS].map((a, i) => (

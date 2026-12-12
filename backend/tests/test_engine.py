@@ -17,7 +17,7 @@ def area_state(checklist, area):
 
 def test_fresh_checklist_has_every_area():
     cl = fresh_checklist()
-    assert len(cl) == len(list(ProbeArea)) == 15
+    assert len(cl) == len(list(ProbeArea)) == 18
     assert {c.area for c in cl} == set(ProbeArea)
     assert all(c.verdict is None and c.probeCount == 0 for c in cl)
 
@@ -156,19 +156,19 @@ def test_weakest_areas_ranks_dodged_worst():
 
 def test_progress_counts_resolved_only():
     cl = fresh_checklist()
-    assert progress(cl) == (0, 15)
+    assert progress(cl) == (0, 18)
     cl = record_answer(cl, ProbeArea.MOAT, Verdict.ANSWERED)
-    assert progress(cl) == (1, 15)
+    assert progress(cl) == (1, 18)
     cl = record_answer(cl, ProbeArea.TRACTION, Verdict.VAGUE)
-    assert progress(cl) == (1, 15)  # vague once is not resolved
+    assert progress(cl) == (1, 18)  # vague once is not resolved
 
 
 # ---------------- depth modes ----------------
 
 def test_quick_mode_covers_six_areas_full_covers_them_all():
     assert len(fresh_checklist("quick")) == 6
-    assert len(fresh_checklist("full")) == 15
-    assert len(fresh_checklist()) == 15  # default is full
+    assert len(fresh_checklist("full")) == 18
+    assert len(fresh_checklist()) == 18  # default is full
 
 
 def test_quick_mode_allows_only_one_follow_up():

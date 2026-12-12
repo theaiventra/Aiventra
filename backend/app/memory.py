@@ -194,7 +194,32 @@ async def save_report(who: Principal, startup_id: str, session_id: Optional[str]
 
     await _save_commitments(who, startup_id, report_id, report)
     await _save_competitors(who, startup_id, report_id, report)
+    await _save_screening(who, startup_id, report_id, report)
     return report_id
+
+
+async def _save_screening(who: Principal, startup_id: str, report_id: str,
+                          report: Any) -> None:
+    """One row per checklist question: the answer and the points, so a trend is a
+    query rather than a JSON parse.
+
+    Two things are deliberate. The founder's quoted words are NOT written here;
+    they stay inside the report body, which the founder owns. And this can never
+    fail the save: the report row is already written, and the table is missing on
+    any database where migration 005 has not been run yet.
+    """
+    screening = getattr(report, "screening", None)
+    if screening is None or not screening.available:
+        return
+    try:
+        await db.insert("screening_answers", [{
+            "report_id": report_id, "startup_id": startup_id, "user_id": who.user_id,
+            "checklist_version": screening.version,
+            "item_id": i.id, "area": i.area, "answer": i.answer,
+            "weight": i.weight, "points": i.points,
+        } for i in screening.items], who.token)
+    except Exception as e:
+        log.warning("could not save the screening answers: %s", e)
 
 
 async def _save_commitments(who: Principal, startup_id: str, report_id: str,

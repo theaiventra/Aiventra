@@ -157,6 +157,84 @@ def test_no_raw_answer_is_ever_written(monkeypatch, configured):
     assert "students apply widely" in blob, "the extracted fact should be kept"
 
 
+def _screened_report():
+    from app import screening
+    from app.models import Report, Turn
+    transcript = [Turn(area=ProbeArea.PROBLEM_EVIDENCE, question="Q",
+                       answer="I spoke to 14 final-year students about it.")]
+    raw = {i.id: {"answer": "no"} for i in screening.CHECKLIST}
+    raw["N2"] = {"answer": "yes", "quote": "I spoke to 14 final-year students"}
+    return Report(id="r", profile=PROFILE, createdAt="today", overall=5.0,
+                  screening=screening.score(raw, PROFILE, transcript))
+
+
+def test_screening_answers_are_saved_without_the_founders_words(monkeypatch, configured):
+    """One row per question, so a trend is a query. The quoted proof stays in the
+    report body and never reaches this table."""
+    written: dict[str, list[dict]] = {}
+
+    async def fake_insert(table, rows, token):
+        payload = rows if isinstance(rows, list) else [rows]
+        written.setdefault(table, []).extend(payload)
+        return [{**p, "id": f"{table}-id"} for p in payload]
+
+    async def fake_select(table, token, params=None):
+        return []
+
+    monkeypatch.setattr(db, "insert", fake_insert)
+    monkeypatch.setattr(db, "select", fake_select)
+
+    report = _screened_report()
+    run(memory.save_report(Principal("u-1", "e", token_for()), "st-1", "s-1", report, "full"))
+
+    rows = written["screening_answers"]
+    assert len(rows) == 35
+    n2 = next(r for r in rows if r["item_id"] == "N2")
+    assert (n2["answer"], n2["points"], n2["weight"]) == ("yes", 3, 3)
+    assert n2["report_id"] == "reports-id" and n2["user_id"] == "u-1"
+    assert all(r["checklist_version"] == "v1" for r in rows)
+    assert "14 final-year students" not in str(rows), "the founder's words reached the table"
+
+
+def test_a_missing_screening_table_never_fails_the_save(monkeypatch, configured):
+    """Migration 005 may not have been run on a live database yet. The report is
+    already written by then, so the save must still succeed."""
+    async def fake_insert(table, rows, token):
+        if table == "screening_answers":
+            raise RuntimeError("404: relation does not exist")
+        payload = rows if isinstance(rows, list) else [rows]
+        return [{**p, "id": f"{table}-id"} for p in payload]
+
+    async def fake_select(table, token, params=None):
+        return []
+
+    monkeypatch.setattr(db, "insert", fake_insert)
+    monkeypatch.setattr(db, "select", fake_select)
+
+    saved = run(memory.save_report(Principal("u-1", "e", token_for()), "st-1", "s-1",
+                                   _screened_report(), "full"))
+    assert saved == "reports-id"
+
+
+def test_an_old_report_with_no_screening_writes_no_rows(monkeypatch, configured):
+    from app.models import Report
+    tables: list[str] = []
+
+    async def fake_insert(table, rows, token):
+        tables.append(table)
+        payload = rows if isinstance(rows, list) else [rows]
+        return [{**p, "id": f"{table}-id"} for p in payload]
+
+    async def fake_select(table, token, params=None):
+        return []
+
+    monkeypatch.setattr(db, "insert", fake_insert)
+    monkeypatch.setattr(db, "select", fake_select)
+    old = Report(id="r", profile=PROFILE, createdAt="today", overall=5.0)
+    run(memory.save_report(Principal("u-1", "e", token_for()), "st-1", "s-1", old, "full"))
+    assert "screening_answers" not in tables
+
+
 def test_an_honest_unknown_is_flagged_so_progress_is_measurable(monkeypatch, configured):
     captured: list[dict] = []
 

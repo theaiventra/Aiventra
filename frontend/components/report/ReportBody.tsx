@@ -6,6 +6,7 @@ import { Dial, Radar } from "@/components/report/charts";
 import { PublishBanner } from "@/components/report/PublishBanner";
 import { VerifyPayments } from "@/components/report/VerifyPayments";
 import { Meta, Section } from "@/components/report/primitives";
+import { Screening } from "@/components/report/Screening";
 import {
   Checklist, Competition, Decisions, Edge, Executive, ExportBar, Gtm, Investor, Live,
   Market,
@@ -25,7 +26,7 @@ import type { FullReport } from "@/lib/report-types";
  * mode "investor": the same analysis, minus the founder's own to-do tools.
  */
 const ALL_NAV: [string, string][] = [
-  ["decisions", "What to do now"], ["summary", "Summary"], ["scores", "Scores"], ["problem", "The problem"], ["market", "Market"],
+  ["decisions", "What to do now"], ["summary", "Summary"], ["scores", "Scores"], ["screening", "Checklist"], ["problem", "The problem"], ["market", "Market"],
   ["competition", "Competition"], ["live", "This space now"], ["edge", "Where you can win"], ["model", "Making money"], ["gtm", "Reaching customers"], ["risks", "Risks"],
   ["swot", "SWOT"], ["investor", "Investor view"], ["questions", "Questions"],
   ["roadmap", "Roadmap"], ["actions", "Actions"],
@@ -68,7 +69,14 @@ export function ReportBody({
   embedded?: boolean;
 }) {
   const founder = mode === "founder";
-  const NAV = founder ? ALL_NAV : ALL_NAV.filter(([id]) => id !== "actions");
+  // Reports saved before the screening checklist existed do not have one.
+  const screening = report.screening?.available ? report.screening : null;
+  const NAV = ALL_NAV.filter(([id]) =>
+    (founder || id !== "actions") && (screening || id !== "screening"));
+  // Sections are numbered in the order they render, so a section that is left
+  // out never leaves a gap in the numbering.
+  let shown = 0;
+  const num = () => String(++shown).padStart(2, "0");
   const [active, setActive] = useState("summary");
   const params = { id: reportKey };
 
@@ -84,7 +92,7 @@ export function ReportBody({
     NAV.forEach(([id]) => { const el = document.getElementById(id); if (el) obs.observe(el); });
     return () => obs.disconnect();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
+  }, [mode, Boolean(screening)]);
 
   async function downloadPdf() {
     if (isSample) { window.print(); return; }
@@ -165,17 +173,17 @@ export function ReportBody({
           </nav>
 
           <main className="min-w-0 flex-1 space-y-14">
-            <Section id="decisions" number="01" title="What to do now"
+            <Section id="decisions" number={num()} title="What to do now"
               subtitle="Decisions, not observations. The analysis behind them follows.">
               <Decisions data={report.plan ?? EMPTY_PLAN} />
             </Section>
 
-            <Section id="summary" number="02" title="Executive summary"
+            <Section id="summary" number={num()} title="Executive summary"
               subtitle="Strengths, weaknesses, the risks that could stop this, and what to do about them.">
               <Executive data={report.executive} />
             </Section>
 
-            <Section id="scores" number="03" title="Ready for investors?"
+            <Section id="scores" number={num()} title="Ready for investors?"
               subtitle={`${report.scores.length} categories, each scored out of 10. Expand any score for the reasoning behind it.`}>
               <div className="grid gap-12 lg:grid-cols-[1fr_360px]">
                 <Scores scores={report.scores} />
@@ -183,12 +191,19 @@ export function ReportBody({
               </div>
             </Section>
 
-            <Section id="problem" number="04" title="Is the problem real?"
+            {screening && (
+            <Section id="screening" number={num()} title="Screening checklist"
+              subtitle={`${screening.items.length} yes or no questions, each answered from ${founder ? "your" : "the founder's"} own words. Open any question to see the proof.`}>
+              <Screening data={screening} mode={mode} />
+            </Section>
+            )}
+
+            <Section id="problem" number={num()} title="Is the problem real?"
               subtitle="Whether the problem is real, urgent, frequent and evidenced.">
               <Problem data={report.problem} />
             </Section>
 
-            <Section id="market" number="05" title="Market"
+            <Section id="market" number={num()} title="Market"
               subtitle="Your own estimate, next to what is actually published.">
               <MarketResearch data={report.marketResearch ?? EMPTY_MARKET} />
               <div className="mt-12">
@@ -196,58 +211,58 @@ export function ReportBody({
               </div>
             </Section>
 
-            <Section id="competition" number="06" title="Competition"
+            <Section id="competition" number={num()} title="Competition"
               subtitle="Everything a customer could use instead, including the free options and doing nothing.">
               <Competition rows={report.competitors} intel={report.competitive}
                 position={report.competitivePosition} />
             </Section>
 
-            <Section id="live" number="07" title="This space right now"
+            <Section id="live" number={num()} title="This space right now"
               subtitle="Funding, acquisitions and closures in your market, with dates and sources.">
               <Live data={report.live ?? EMPTY_LIVE} />
             </Section>
 
-            <Section id="edge" number="08" title="Where you can win"
+            <Section id="edge" number={num()} title="Where you can win"
               subtitle="The openings the competition leaves you, and what to do with them.">
               <Edge data={report.competitive ?? EMPTY_EDGE} />
             </Section>
 
-            <Section id="model" number="09" title="How it makes money"
+            <Section id="model" number={num()} title="How it makes money"
               subtitle="The business model: revenue, pricing and whether it scales.">
               <Model data={report.businessModel} />
             </Section>
 
-            <Section id="gtm" number="10" title="Reaching customers"
+            <Section id="gtm" number={num()} title="Reaching customers"
               subtitle="Go-to-market: winning customers, getting the product to them, and what could go wrong.">
               <Gtm data={report.gtm} />
             </Section>
 
-            <Section id="risks" number="11" title="Risks"
+            <Section id="risks" number={num()} title="Risks"
               subtitle="Business, technical, market and execution risks, each with why it matters and how to defuse it.">
               <Risks risks={report.risks} />
             </Section>
 
-            <Section id="swot" number="12" title="Strengths and weaknesses">
+            <Section id="swot" number={num()} title="Strengths and weaknesses">
               <SwotGrid data={report.swot} />
             </Section>
 
-            <Section id="investor" number="13" title="Investor perspective"
+            <Section id="investor" number={num()} title="Investor perspective"
               subtitle="Written as a seed partner would write it after the meeting.">
               <Investor data={report.investor} />
             </Section>
 
-            <Section id="questions" number="14" title="Questions to prepare for"
+            <Section id="questions" number={num()} title="Questions to prepare for"
               subtitle={`The ${report.questions.length} toughest questions an investor is likely to ask, hardest first.`}>
               <Questions items={report.questions} />
             </Section>
 
-            <Section id="roadmap" number="15" title="90-day roadmap"
+            <Section id="roadmap" number={num()} title="90-day roadmap"
               subtitle="Sequenced so the cheapest disconfirming test comes first.">
               <Roadmap items={report.roadmap} />
             </Section>
 
             {founder && (
-            <Section id="actions" number="16" title="Action checklist" ai={false}
+            <Section id="actions" number={num()} title="Action checklist" ai={false}
               subtitle="Tick these off as you go.">
               <Checklist items={report.checklist} />
             </Section>

@@ -281,6 +281,56 @@ export interface ChecklistItem {
   group: string;
 }
 
+/* ---------- screening checklist ---------- */
+
+/** yes: the founder's own words meet the bar. no: asked, bar not met.
+ *  not_asked: the interview never raised it, so it is left out of the score.
+ *  not_checked: the check failed, so it is left out of the score. */
+export type ScreeningAnswer = "yes" | "no" | "not_asked" | "not_checked";
+
+export interface ScreeningItem {
+  id: string;
+  area: string;
+  question: string;
+  countsAsYes: string;
+  /** Which published selection criteria or research the question comes from. */
+  basedOn: string;
+  weight: number;
+  answer: ScreeningAnswer;
+  /** The weight when the answer is yes, otherwise 0. */
+  points: number;
+  /** The founder's exact words behind a yes. */
+  proof: string;
+  /** For a no: what would turn it into a yes. */
+  note: string;
+}
+
+export interface ScreeningArea {
+  area: string;
+  earned: number;
+  possible: number;
+}
+
+/** The model answers yes or no and quotes the founder; the server checks the
+ *  quote and adds up the score. Nothing here is a number the model chose. */
+export interface Screening {
+  version: string;
+  /** False on reports saved before the checklist existed, or when it could not run. */
+  available: boolean;
+  score: number;
+  earned: number;
+  /** Points of the questions answered yes or no. */
+  possible: number;
+  /** Points of every question on the checklist. */
+  totalPossible: number;
+  yes: number;
+  no: number;
+  notAsked: number;
+  notChecked: number;
+  areas: ScreeningArea[];
+  items: ScreeningItem[];
+}
+
 export interface FullReport {
   id: string;
   profile: StartupProfile;
@@ -314,6 +364,8 @@ export interface FullReport {
   questions: InvestorQuestion[];
   roadmap: RoadmapItem[];
   checklist: ChecklistItem[];
+  /** The yes/no screening checklist. Absent on reports saved before it existed. */
+  screening?: Screening;
 }
 
 

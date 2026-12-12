@@ -17,7 +17,10 @@ export type ProbeArea =
   | "business_model"
   | "moat"
   | "long_term_vision"
-  | "founder_fit";
+  | "founder_fit"
+  | "company_setup"
+  | "funding"
+  | "next_steps";
 
 export interface StartupProfile {
   name: string;

@@ -61,7 +61,28 @@ FALLBACK: dict[ProbeArea, str] = {
         "Looking ahead 5\u201310 years, what change would you like your company to create in the industry you're building for?",
     ProbeArea.FOUNDER_FIT:
         "What is your background with this problem, and what do you understand about it that someone new might not?",
+    ProbeArea.COMPANY_SETUP:
+        "Which of these are true today: someone works on this full time, the company is registered, "
+        "the ownership split is agreed in writing, or you have a mentor or advisor? Pick any that fit.",
+    ProbeArea.FUNDING:
+        "How many months can you keep going on the money you have now, what would you spend new "
+        "funding on, and what help would you want most from an incubator?",
+    ProbeArea.NEXT_STEPS:
+        "What are your next two milestones and when do you expect to reach them, what is the biggest "
+        "risk to getting there, and what is one thing you have changed because of feedback?",
 }
+
+# Areas whose FIRST question is the written one above, with no model call.
+#
+# Everywhere else the model writes the question, because a question about this
+# founder's customers should not be one you could ask any startup. These three
+# are different: each exists to raise several fixed points the screening
+# checklist needs, and a model asked for one 12-30 word question picks one point
+# and drops the rest. Written, every point is asked every time. Follow-ups on
+# them are still written by the model, against what the founder actually said.
+WRITTEN_FIRST: frozenset[ProbeArea] = frozenset({
+    ProbeArea.COMPANY_SETUP, ProbeArea.FUNDING, ProbeArea.NEXT_STEPS,
+})
 
 
 # A real question, asked properly, is a sentence. Anything shorter than this is a
@@ -204,6 +225,26 @@ FALLBACK_OPTIONS: dict[ProbeArea, list[str]] = {
         "I researched it and found it interesting",
         "I am new to it and learning",
     ],
+    ProbeArea.COMPANY_SETUP: [
+        "I work on this full time",
+        "The company is registered",
+        "Our ownership split is agreed in writing",
+        "We have a mentor or advisor",
+        "Nothing yet, none of these",
+    ],
+    ProbeArea.FUNDING: [
+        "New funding would mostly go on building the product",
+        "New funding would mostly go on reaching customers",
+        "I would want mentors who know this industry",
+        "I would want introductions to customers",
+        "I have not worked out the money side yet",
+    ],
+    ProbeArea.NEXT_STEPS: [
+        "My next milestones are planned with dates",
+        "I know the biggest risk and I am working on it",
+        "I have changed something because of feedback",
+        "I have not planned that far yet",
+    ],
 }
 
 # Written options for a FOLLOW-UP, where they differ from the first question's.
@@ -254,6 +295,9 @@ FALLBACK_MULTI: frozenset[ProbeArea] = frozenset({
     ProbeArea.MOAT,
     ProbeArea.FOUNDER_FIT,
     ProbeArea.LONG_TERM_VISION,
+    ProbeArea.COMPANY_SETUP,
+    ProbeArea.FUNDING,
+    ProbeArea.NEXT_STEPS,
 })
 
 # Always offered, whatever the model produces. The first keeps an honest gap
@@ -376,6 +420,14 @@ async def ask(
     remembered: str = "",
 ) -> Ask:
     already = chosen(transcript, area)
+
+    # The written question, with no model call (see WRITTEN_FIRST). A returning
+    # founder is the exception: "is that still true?" beats asking it all again.
+    if (area in WRITTEN_FIRST and not is_follow_up and not gap_fill and not deepen
+            and not known.startswith("last time:")):
+        options, _ = _build_options(None, area, already, False, limit=5)
+        return Ask(FALLBACK[area], options, _multi(None, None, area, options, False))
+
     # The first question about the problem, with nothing said about it yet. This is
     # where people stall: describing the problem from a blank box is the hardest
     # thing in the interview. We already know what the product is and who it is

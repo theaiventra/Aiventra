@@ -14,6 +14,7 @@ const FULL_STAGES = [
   { key: "competition", label: "Mapping competition", ms: 1200 },
   { key: "model", label: "Testing the business model", ms: 900 },
   { key: "risk", label: "Identifying critical risks", ms: 1100 },
+  { key: "screening", label: "Checking the screening checklist", ms: 900 },
   { key: "score", label: "Scoring investment readiness", ms: 800 },
 ];
 
