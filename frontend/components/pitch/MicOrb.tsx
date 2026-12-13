@@ -103,7 +103,7 @@ export function MicOrb({
           </span>
         )}
       </button>
-      <p className="text-xs text-ink-500 dark:text-ink-500" aria-live="polite">{label}</p>
+      <p className="text-xs text-ink-500 dark:text-ink-400" aria-live="polite">{label}</p>
     </div>
   );
 }

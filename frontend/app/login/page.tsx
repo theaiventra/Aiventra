@@ -78,7 +78,7 @@ export default function Login() {
           Open it on this device and you will be signed in. No password needed.
         </p>
         <button onClick={() => { setSent(false); setEmail(""); }}
-          className="mt-5 text-sm text-ink-500 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200">
+          className="mt-5 text-sm text-ink-500 dark:text-ink-400 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200">
           Use a different address
         </button>
       </AuthLayout>
@@ -128,7 +128,7 @@ export default function Login() {
       </form>
 
       <button onClick={() => { setUsePassword((v) => !v); setErr(undefined); }}
-        className="mt-5 text-sm text-ink-500 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200">
+        className="mt-5 text-sm text-ink-500 dark:text-ink-400 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200">
         {usePassword ? "Email me a link instead" : "Use a password instead"}
       </button>
     </AuthLayout>

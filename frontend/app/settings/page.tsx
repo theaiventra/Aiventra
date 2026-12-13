@@ -14,7 +14,7 @@ function Row({ title, body, children }: { title: string; body: string; children?
     <div className="grid gap-4 py-6 sm:grid-cols-[240px_1fr]">
       <div>
         <h3 className="text-h3 text-ink-900 dark:text-ink-100">{title}</h3>
-        <p className="mt-1 text-sm text-ink-500 dark:text-ink-500">{body}</p>
+        <p className="mt-1 text-sm text-ink-500 dark:text-ink-400">{body}</p>
       </div>
       <div className="max-w-md">{children}</div>
     </div>

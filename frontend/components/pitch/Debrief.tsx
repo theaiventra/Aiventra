@@ -22,7 +22,7 @@ export function Debrief({
           <p className={cn("text-h3 font-medium", data.survived ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400")}>
             {data.survived ? "They would take a second meeting" : "They would pass"}
           </p>
-          <p className="mt-1 text-sm text-ink-500">Judged on how you handled the questions, not on the business itself.</p>
+          <p className="mt-1 text-sm text-ink-500 dark:text-ink-400">Judged on how you handled the questions, not on the business itself.</p>
         </div>
       </div>
 

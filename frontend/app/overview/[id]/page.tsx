@@ -160,7 +160,7 @@ export default function Overview({ params }: { params: { id: string } }) {
           </div>
         </div>
 
-        <p className="mt-8 text-xs text-ink-400 dark:text-ink-600">
+        <p className="mt-8 text-xs text-ink-400 dark:text-ink-400">
           Generated {report.createdAt} from a six-question interview. Every claim is drawn from
           your own answers; figures you never stated are removed before the report is produced.
         </p>

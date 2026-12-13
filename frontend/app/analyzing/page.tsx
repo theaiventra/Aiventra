@@ -134,7 +134,7 @@ export default function Analyzing() {
             <div className="mt-9">
               <ProcessingState stages={stages} current={step} />
             </div>
-            <p className="mt-9 text-sm text-ink-500 dark:text-ink-500">
+            <p className="mt-9 text-sm text-ink-500 dark:text-ink-400">
               {depth === "quick" ? "Usually about 10 seconds." : "This usually takes 20 to 40 seconds."}
             </p>
           </>

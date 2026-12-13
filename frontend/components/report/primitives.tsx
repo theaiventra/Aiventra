@@ -33,7 +33,7 @@ export function Section({
             <Index n={number} />
             <div className="min-w-0">
               <h2 className="text-h1 text-ink-950 dark:text-ink-50">{title}</h2>
-              {subtitle && <p className="measure mt-3 text-sm text-ink-500">{subtitle}</p>}
+              {subtitle && <p className="measure mt-3 text-sm text-ink-500 dark:text-ink-400">{subtitle}</p>}
             </div>
           </div>
           {ai && (

@@ -175,13 +175,13 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
                     <li key={s.key} className="flex items-baseline gap-3 text-sm">
                       <span className="num w-8 shrink-0 text-rose-700 dark:text-rose-400">{s.score.toFixed(1)}</span>
                       <span className="text-ink-800 dark:text-ink-200">{s.label}</span>
-                      <span className="text-ink-500 dark:text-ink-500">— {s.reason}</span>
+                      <span className="text-ink-500 dark:text-ink-400">— {s.reason}</span>
                     </li>
                   ))}
                 </ul>
               </div>
 
-              <div className="mt-8 space-y-2 text-sm text-ink-500 dark:text-ink-500">
+              <div className="mt-8 space-y-2 text-sm text-ink-500 dark:text-ink-400">
                 <p>· About 8 questions, roughly 10 minutes.</p>
                 <p>· Speak naturally. It sends when you stop talking.</p>
                 <p>· You can cut them off mid-sentence, like a real meeting.</p>
@@ -227,11 +227,11 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
             </span>
             <div>
               <p className="text-sm font-medium text-ink-900 dark:text-ink-100">Seed investor</p>
-              <p className="text-xs text-ink-500">{PHASE_LABEL[phase]}</p>
+              <p className="text-xs text-ink-500 dark:text-ink-400">{PHASE_LABEL[phase]}</p>
             </div>
           </div>
           <div className="flex items-center gap-4">
-            <span className="num text-sm text-ink-500">{mmss}</span>
+            <span className="num text-sm text-ink-500 dark:text-ink-400">{mmss}</span>
             <button onClick={() => { voice.stopAll(); router.push(`/report/${params.id}`); }}
               aria-label="Leave the meeting"
               className="grid h-7 w-7 place-items-center rounded text-ink-400 hover:bg-ink-100 dark:hover:bg-ink-900">
@@ -251,12 +251,12 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
           ) : debriefing ? (
             <div className="text-center">
               <p className="text-h2 text-ink-900 dark:text-ink-50">Writing up the meeting…</p>
-              <p className="mt-2 text-sm text-ink-500">Scoring how you handled it.</p>
+              <p className="mt-2 text-sm text-ink-500 dark:text-ink-400">Scoring how you handled it.</p>
             </div>
           ) : (
             <>
               {lastFounder && (
-                <p className="mb-8 text-center text-sm text-ink-400 dark:text-ink-600">
+                <p className="mb-8 text-center text-sm text-ink-400 dark:text-ink-400">
                   You said: &ldquo;{lastFounder.text.slice(0, 120)}{lastFounder.text.length > 120 ? "…" : ""}&rdquo;
                 </p>
               )}
@@ -284,13 +284,13 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
           <div className="flex items-center gap-3">
             {voice.state === "investor-speaking" && (
               <button onClick={voice.interrupt}
-                className="text-xs font-medium text-ink-500 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200">
+                className="text-xs font-medium text-ink-500 dark:text-ink-400 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200">
                 Cut in
               </button>
             )}
             {voice.state === "listening" && (
               <button onClick={voice.submitNow}
-                className="text-xs font-medium text-ink-500 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200">
+                className="text-xs font-medium text-ink-500 dark:text-ink-400 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200">
                 Done answering
               </button>
             )}

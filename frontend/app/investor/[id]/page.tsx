@@ -73,7 +73,7 @@ export default function InvestorPage({ params }: { params: { id: string } }) {
         </div>
         <div className="mx-auto max-w-[760px] px-6 pb-3">
           <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="text-ink-500">Seed investor · pushing on your weakest scores</span>
+            <span className="text-ink-500 dark:text-ink-400">Seed investor · pushing on your weakest scores</span>
             <span className="num text-ink-400">{exchanges} of {MAX}</span>
           </div>
           <Progress value={(exchanges / MAX) * 100} />
