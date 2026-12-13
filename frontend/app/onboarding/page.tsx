@@ -7,7 +7,9 @@ import { Button, Divider, Label, Field, Input, Logo, Select, Textarea, cn } from
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { HelpPanel } from "@/components/Term";
 import { SettingsButton } from "@/components/SettingsPanel";
-import { loadSession, saveSession } from "@/lib/api";
+import { loadReport, loadSession, memoryApi, saveSession, unfinished } from "@/lib/api";
+import { authEnabled, currentSession } from "@/lib/supabase";
+import { workspaceScope } from "@/lib/workspace-storage";
 import { loadInterviewPreferences } from "@/lib/interview-preferences";
 import { DEMO_PROFILE } from "@/lib/mock-data";
 import type { StartupProfile, Stage } from "@/lib/types";
@@ -25,12 +27,42 @@ export default function Onboarding() {
   const [loading, setLoading] = useState(false);
   const [depth, setDepth] = useState<Depth>("full");
   const [rerunStartupId, setRerunStartupId] = useState<string>();
+  const [originalName, setOriginalName] = useState("");
+  const [prefilling, setPrefilling] = useState(false);
+  const [prefillError, setPrefillError] = useState("");
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("rerun") !== "1") return;
+    const q = new URLSearchParams(window.location.search);
+    const source = q.get("source");
+    const upgrade = q.get("upgrade");
     const previous = loadSession();
-    if (previous.profile) setForm(previous.profile);
-    setDepth(previous.depth ?? "full");
-    setRerunStartupId(previous.startupId);
+    if (!source && !upgrade) {
+      if (q.get("rerun") !== "1") return;
+      if (previous.profile) { setForm(previous.profile); setOriginalName(previous.profile.name); }
+      setDepth(previous.depth ?? "full");
+      setRerunStartupId(previous.startupId);
+      return;
+    }
+    const id = upgrade || source!;
+    setDepth(upgrade ? "full" : q.get("depth") === "quick" ? "quick" : "full");
+    let cancelled = false;
+    const scope = workspaceScope();
+    setPrefilling(true);
+    void (async () => {
+      const local = previous.report?.id === id ? previous.report : previous.quick?.id === id ? previous.quick : loadReport(id);
+      const report = local ?? (authEnabled && await currentSession() ? await memoryApi.report(id) : null);
+      if (cancelled || workspaceScope() !== scope) return;
+      if (!report?.profile || report.id !== id) throw new Error("Report unavailable");
+      setForm(report.profile);
+      setOriginalName(report.profile.name);
+      if (previous.report?.id === id || previous.quick?.id === id) setRerunStartupId(previous.startupId);
+      else if (q.get("startup") && authEnabled && await currentSession()) {
+        const { startups } = await memoryApi.startups();
+        const match = startups.find(s => s.id === q.get("startup") && s.name === report.profile.name);
+        if (!cancelled && workspaceScope() === scope && match) setRerunStartupId(match.id);
+      }
+    })().catch(() => { if (!cancelled) setPrefillError("Could not load the previous startup details. You can fill them in manually or return to your analyses."); })
+      .finally(() => { if (!cancelled) setPrefilling(false); });
+    return () => { cancelled = true; };
   }, []);
 
   const set = <K extends keyof StartupProfile>(k: K, v: StartupProfile[K]) => {
@@ -50,11 +82,13 @@ export default function Onboarding() {
     if (!form.targetCustomer.trim())
       next.targetCustomer = "Please describe who would use it. Even a rough description helps.";
     if (Object.keys(next).length) { setErrors(next); return; }
+    if (prefilling || loading) return;
+    if (unfinished() && !window.confirm("You have an unfinished interview. Starting a new one will replace that draft. Continue?")) return;
     setLoading(true);
     try {
       const { archetype, voiceFirst } = loadInterviewPreferences();
       saveSession({ profile: form, depth, archetype, voiceFirst, transcript: [], checklist: [], report: undefined,
-        quick: undefined, startupId: rerunStartupId, savedReportId: undefined,
+        quick: undefined, startupId: originalName === form.name ? rerunStartupId : undefined, savedReportId: undefined,
         finishedEarly: false, interviewState: undefined });
       router.push("/interview");
     } catch {
@@ -130,6 +164,8 @@ export default function Onboarding() {
 
         <Divider className="my-8" />
 
+        {prefilling && <p role="status" className="mb-4 text-sm text-ink-600 dark:text-ink-400">Loading previous startup details…</p>}
+        {prefillError && <p role="alert" className="mb-4 text-sm text-rose-700 dark:text-rose-400">{prefillError}</p>}
         <form onSubmit={submit} className="space-y-6">
           <Field
             label="What is your startup called?"
@@ -192,7 +228,7 @@ export default function Onboarding() {
               className="text-sm text-ink-500 dark:text-ink-400 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200">
               Fill with demo data
             </button>
-            <Button type="submit" size="lg" loading={loading} icon={<ArrowRight size={15} />}>
+            <Button type="submit" size="lg" disabled={prefilling} loading={loading} icon={<ArrowRight size={15} />}>
               {depth === "quick" ? "Start quick overview" : "Start full interview"}
             </Button>
           </div>

@@ -178,12 +178,12 @@ export default function Overview({ params }: { params: { id: string } }) {
         <div className="no-print mt-12 rounded-lg border border-ink-300 bg-white p-6 dark:border-ink-700 dark:bg-ink-950">
           <p className="text-h3 text-ink-900 dark:text-ink-100">Want the full picture?</p>
           <p className="measure mt-1.5 text-sm leading-relaxed text-ink-600 dark:text-ink-400">
-            The full analysis covers eight areas with a competitor table, risk register, an
+            The full analysis covers additional assessment areas with a competitor table, risk register, an
             investor&rsquo;s verdict, the questions you&rsquo;ll be asked and a 90-day plan.
             About fifteen minutes.
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
-            <Link href="/onboarding"><Button icon={<ArrowRight size={14} />}>Run the full analysis</Button></Link>
+            <Link href={`/onboarding?upgrade=${encodeURIComponent(report.id)}`}><Button icon={<ArrowRight size={14} />}>Run the full analysis</Button></Link>
             <Link href="/dashboard"><Button variant="secondary">Back to analyses</Button></Link>
           </div>
         </div>

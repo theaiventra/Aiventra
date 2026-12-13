@@ -8,7 +8,7 @@ import { AppShell } from "@/components/AppShell";
 import { CountUp, Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { Button, Divider, Index, Label, Skeleton, TONE, cn, toneForScore } from "@/components/ui";
 import {
-  api, deleteAnalysis, loadReport, memoryApi, saveSession, unfinished,
+  api, deleteAnalysis, memoryApi, unfinished,
 } from "@/lib/api";
 import { authEnabled } from "@/lib/supabase";
 import type { HistoryEntry } from "@/lib/types";
@@ -53,15 +53,10 @@ export default function Dashboard() {
   function rerun(e: React.MouseEvent, h: HistoryEntry) {
     e.preventDefault();
     e.stopPropagation();
-    const report = loadReport(h.id);
-    if (unfinished() && !window.confirm("You have an unfinished interview. Starting this analysis will replace that draft. Continue?")) return;
-    saveSession({
-      startupId: savedIds[h.name.toLowerCase()],
-      profile: report?.profile,
-      transcript: [], checklist: [], report: undefined, quick: undefined,
-      depth: h.kind ?? "full", savedReportId: undefined, interviewState: undefined, finishedEarly: false,
-    });
-    router.push("/onboarding?rerun=1");
+    const query = new URLSearchParams({ rerun: "1", source: h.id, depth: h.kind ?? "full" });
+    const startupId = savedIds[h.name.toLowerCase()];
+    if (startupId) query.set("startup", startupId);
+    router.push(`/onboarding?${query.toString()}`);
   }
 
   function remove(e: React.MouseEvent, h: HistoryEntry) {

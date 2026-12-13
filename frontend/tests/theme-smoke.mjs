@@ -80,6 +80,7 @@ try {
       checklist:[{area:"problem_evidence",label:"Problem",verdict:null,probeCount:0}]
     })});
   });
+  page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", {name:"Start full interview"}).click();
   await page.waitForURL("**/interview");
   await page.getByText("Temporary test outage", {exact:true}).waitFor();
