@@ -117,6 +117,38 @@ try {
   await checkTheme(mp, "dark");
   assert.ok(await mp.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), "mobile onboarding must not overflow horizontally");
   await mp.screenshot({ path: "test-artifacts/onboarding-dark-mobile.png", fullPage: true });
+  // Report navigation and history actions must be usable without hover.
+  await mp.goto(base + "/report/aiventra");
+  await mp.getByLabel("Jump to", {exact:true}).waitFor();
+  await mp.getByRole("link", {name:"Mock pitch", exact:true}).waitFor();
+  await mp.getByLabel("Jump to", {exact:true}).selectOption("risks");
+  await mp.waitForFunction(() => {
+    const bounds = document.getElementById("risks")?.getBoundingClientRect();
+    return !!bounds && bounds.top >= 0 && bounds.top < innerHeight / 2;
+  });
+  const quickReport = {id:"quick-test",kind:"quick",profile:{...profile,name:"Long startup name that should wrap on a narrow phone screen"},createdAt:"2026-12-13",overall:5,verdict:"Needs testing",summary:"A test summary",scores:[{key:"problem",label:"Customer validation",score:5,note:"A longer explanation that should wrap without being crushed on mobile."}],strengths:[],weaknesses:[],biggestRisk:"",riskWhy:"",nextStep:""};
+  await mp.evaluate(({draft, draftKey, quickReport}) => {
+    const p = "aiventra:workspace:guest:";
+    localStorage.setItem(draftKey, JSON.stringify(draft));
+    localStorage.setItem(p+"aiventra:report:quick-test", JSON.stringify(quickReport));
+    localStorage.setItem(p+"aiventra:quick:quick-test", JSON.stringify(quickReport));
+    localStorage.setItem(p+"aiventra:history", JSON.stringify([{id:"quick-test",name:quickReport.profile.name,date:quickReport.createdAt,overall:5,stage:"mvp",kind:"quick"}]));
+  },{draft,draftKey,quickReport});
+  await mp.goto(base + "/dashboard");
+  const rerun = mp.getByRole("button", {name:/Run the analysis for/});
+  await rerun.waitFor();
+  assert.equal(await rerun.evaluate(el=>getComputedStyle(el).opacity),"1");
+  assert.equal(await rerun.evaluate(el=>el.closest("a") === null),true);
+  assert.ok(await mp.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+2),"mobile dashboard should not overflow");
+  await rerun.click();
+  await mp.waitForURL("**/onboarding?**");
+  await mp.waitForFunction(name => document.querySelector('input[placeholder="Type the name here"]')?.value === name,quickReport.profile.name);
+  const retained = await mp.evaluate(key=>JSON.parse(localStorage.getItem(key)),draftKey);
+  assert.equal(retained.transcript[0].answer,draft.transcript[0].answer);
+  await mp.goto(base + "/overview/quick-test");
+  await mp.getByRole("link",{name:"Run the full analysis"}).click();
+  await mp.waitForFunction(name=>document.querySelector('input[placeholder="Type the name here"]')?.value===name,quickReport.profile.name);
+  await mp.getByRole("button",{name:"Start full interview"}).waitFor();
   await mobile.close();
   const normal = await browser.newContext({colorScheme: "light", reducedMotion: "no-preference", viewport: {width:1440,height:900}});
   const np = await normal.newPage();
