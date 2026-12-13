@@ -122,6 +122,23 @@ export default function Interview() {
     setProfile(s.profile);
     const d: Depth = s.depth ?? "full";
     setDepth(d);
+    if (s.transcript?.length && s.checklist?.length && !s.report && !s.quick) {
+      const saved = s.interviewState;
+      const recovered: Message[] = s.transcript.flatMap((turn, i) => [
+        { id: `restored-q${i}`, role: "ai" as const, text: turn.question, area: turn.area },
+        ...(turn.answer ? [{ id: `restored-a${i}`, role: "founder" as const, text: turn.answer }] : []),
+      ]);
+      setMessages(saved?.messages?.length ? saved.messages : recovered);
+      setTranscript(s.transcript);
+      setChecklist(s.checklist);
+      setHelpCount(saved?.helpCount ?? 0);
+      setCanFinish(saved?.canFinish ?? false);
+      setDone(saved?.done ?? Boolean(s.transcript.at(-1)?.answer));
+      setRemembered(saved?.remembered ?? "");
+      setBriefing(saved?.briefing ?? "");
+      setOpenCommitments(saved?.openCommitments ?? []);
+      return;
+    }
     api.startInterview(s.profile, d, "seed_vc", s.startupId)
       .then((res) => {
         if (ownerScope.current !== workspaceScope()) { router.replace("/dashboard"); return; }
@@ -237,7 +254,9 @@ export default function Interview() {
           messages: [...messages, mine, res.reply], checklist: res.checklist, transcript: next,
           helpCount: 0, canFinish: Boolean(res.canFinish), done: Boolean(res.done),
         };
-        saveSession({ profile, depth, transcript: next, checklist: res.checklist });
+        saveSession({ profile, depth, transcript: next, checklist: res.checklist,
+          interviewState: { messages: after.messages, helpCount: after.helpCount, canFinish: after.canFinish,
+            done: after.done, briefing, remembered, openCommitments } });
       }
       setMessages(after.messages); setChecklist(after.checklist); setTranscript(after.transcript);
       setHelpCount(after.helpCount); setCanFinish(after.canFinish);
@@ -262,7 +281,9 @@ export default function Interview() {
     setHelpCount(s.helpCount); setCanFinish(s.canFinish); setDone(s.done);
     setPicked([]); setError(null);
     // The report is built from the saved session, so it must match the screen.
-    if (profile) saveSession({ profile, depth, transcript: s.transcript, checklist: s.checklist });
+    if (profile) saveSession({ profile, depth, transcript: s.transcript, checklist: s.checklist,
+      interviewState: { messages: s.messages, helpCount: s.helpCount, canFinish: s.canFinish,
+        done: s.done, briefing, remembered, openCommitments } });
     // A countdown to auto-send belongs to the question being left. The voice loop
     // asks whichever question is now last on its own.
     if (voice.enabled) voice.reset();

@@ -58,21 +58,24 @@ export default function Dashboard() {
       startupId: savedIds[h.name.toLowerCase()],
       profile: report?.profile,
       transcript: [], checklist: [], report: undefined, quick: undefined,
+      depth: h.kind ?? "full", savedReportId: undefined, interviewState: undefined, finishedEarly: false,
     });
-    router.push("/onboarding");
+    router.push("/onboarding?rerun=1");
   }
 
   function remove(e: React.MouseEvent, h: HistoryEntry) {
     // Inside a Link, so the click must not also navigate to the report.
     e.preventDefault();
     e.stopPropagation();
-    if (!window.confirm(`Delete the analysis for ${h.name}? This cannot be undone.`)) return;
+    if (!window.confirm(`Remove the local copy of the analysis for ${h.name}? Saved account reports are not deleted.`)) return;
     deleteAnalysis(h.id);
     refresh();
   }
 
   const latest = history?.[0];
-  const previous = history?.[1];
+  const previous = latest && history?.slice(1).find(h =>
+    h.name.trim().toLowerCase() === latest.name.trim().toLowerCase() &&
+    (h.kind ?? "full") === (latest.kind ?? "full"));
   const delta = latest && previous ? latest.overall - previous.overall : null;
 
   return (
@@ -183,7 +186,7 @@ export default function Dashboard() {
             </StaggerItem>
             {delta !== null && (
               <StaggerItem className="col-span-6 lg:col-span-3">
-                <Label>Change since last</Label>
+                <Label>Change for this startup</Label>
                 <p className={cn("num mt-3 text-numeral font-medium",
                   delta >= 0 ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400")}>
                   {delta >= 0 ? "+" : "−"}<CountUp to={Math.abs(delta)} />

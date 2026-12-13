@@ -2,12 +2,12 @@
 import { ArrowRight, Check, Clock, Mic, MessageSquareQuote } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Divider, Label, Field, Input, Logo, Select, Textarea, cn } from "@/components/ui";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { HelpPanel } from "@/components/Term";
 import { SettingsButton } from "@/components/SettingsPanel";
-import { saveSession } from "@/lib/api";
+import { loadSession, saveSession } from "@/lib/api";
 import { DEMO_PROFILE } from "@/lib/mock-data";
 import type { StartupProfile, Stage } from "@/lib/types";
 import type { Depth } from "@/lib/report-types";
@@ -23,6 +23,14 @@ export default function Onboarding() {
   const [errors, setErrors] = useState<Partial<Record<keyof StartupProfile, string>>>({});
   const [loading, setLoading] = useState(false);
   const [depth, setDepth] = useState<Depth>("full");
+  const [rerunStartupId, setRerunStartupId] = useState<string>();
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("rerun") !== "1") return;
+    const previous = loadSession();
+    if (previous.profile) setForm(previous.profile);
+    setDepth(previous.depth ?? "full");
+    setRerunStartupId(previous.startupId);
+  }, []);
 
   const set = <K extends keyof StartupProfile>(k: K, v: StartupProfile[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
@@ -42,8 +50,15 @@ export default function Onboarding() {
       next.targetCustomer = "Please describe who would use it. Even a rough description helps.";
     if (Object.keys(next).length) { setErrors(next); return; }
     setLoading(true);
-    saveSession({ profile: form, depth, transcript: [], checklist: [] });
-    router.push("/interview");
+    try {
+      saveSession({ profile: form, depth, transcript: [], checklist: [], report: undefined,
+        quick: undefined, startupId: rerunStartupId, savedReportId: undefined,
+        finishedEarly: false, interviewState: undefined });
+      router.push("/interview");
+    } catch {
+      setLoading(false);
+      setErrors({ name: "Could not save the interview in this browser. Free some storage and retry." });
+    }
   }
 
   return (

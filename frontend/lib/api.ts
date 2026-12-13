@@ -239,6 +239,7 @@ export interface SessionState {
       page knows whether it still has to save it before publishing. */
   savedReportId?: string;
   finishedEarly?: boolean;
+  interviewState?: { messages: Message[]; helpCount: number; canFinish: boolean; done: boolean; briefing: string; remembered: string; openCommitments: OpenCommitment[] };
 }
 
 export function saveSession(s: Partial<SessionState>) {
