@@ -54,6 +54,7 @@ export default function Dashboard() {
     e.preventDefault();
     e.stopPropagation();
     const report = loadReport(h.id);
+    if (unfinished() && !window.confirm("You have an unfinished interview. Starting this analysis will replace that draft. Continue?")) return;
     saveSession({
       startupId: savedIds[h.name.toLowerCase()],
       profile: report?.profile,
@@ -64,7 +65,7 @@ export default function Dashboard() {
   }
 
   function remove(e: React.MouseEvent, h: HistoryEntry) {
-    // Inside a Link, so the click must not also navigate to the report.
+    // Keep the action independent of report navigation.
     e.preventDefault();
     e.stopPropagation();
     if (!window.confirm(`Remove the local copy of the analysis for ${h.name}? Saved account reports are not deleted.`)) return;
@@ -206,44 +207,45 @@ export default function Dashboard() {
           <Stagger className="divide-y divide-ink-200 dark:divide-ink-800" gap={0.05}>
             {history.map((h, i) => (
               <StaggerItem key={h.id}>
-                <Link
-                  href={`${h.kind === "quick" ? "/overview" : "/report"}/${h.id}`}
-                  className="group grid grid-cols-12 items-center gap-4 py-7 transition-colors"
-                >
-                  <div className="col-span-1 hidden lg:block">
+                <div className="group grid grid-cols-1 items-center gap-3 py-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-5">
+                  <Link
+                    href={`${h.kind === "quick" ? "/overview" : "/report"}/${h.id}`}
+                    className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 lg:grid-cols-[2rem_minmax(0,1fr)_auto]"
+                  >
+                  <div className="hidden lg:block">
                     <Index n={i + 1} className="transition-colors group-hover:text-ink-950 dark:group-hover:text-ink-100" />
                   </div>
-                  <div className="col-span-7 min-w-0 lg:col-span-6">
-                    <p className="text-h2 text-ink-950 transition-transform duration-300 group-hover:translate-x-1 dark:text-ink-50">
+                  <div className="min-w-0">
+                    <p className="break-words text-h2 text-ink-950 dark:text-ink-50">
                       {h.name}
                     </p>
                     <p className="label mt-2">
                       {h.date} · {STAGE[h.stage]} · {h.kind === "quick" ? "Quick overview" : "Full analysis"} · Complete
                     </p>
                   </div>
-                  <div className="col-span-5 flex items-center justify-end gap-5">
-                    <span className={cn("num text-h1 font-medium", TONE[toneForScore(h.overall)].text)}>
-                      {h.overall.toFixed(1)}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className={cn("num text-h1 font-medium", TONE[toneForScore(h.overall)].text)}>{h.overall.toFixed(1)}</span>
+                      <ArrowUpRight size={16} className="text-ink-500 dark:text-ink-400" aria-hidden="true" />
+                    </div>
+                  </Link>
+                  <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
                     <button
                       onClick={(e) => rerun(e, h)}
                       title="Run this again and see what has changed"
                       aria-label={`Run the analysis for ${h.name} again`}
-                      className="rounded-full border border-ink-300 px-2.5 py-1 text-xs text-ink-600 opacity-0 transition-all hover:border-ink-900 hover:text-ink-950 focus:opacity-100 group-hover:opacity-100 dark:border-ink-700 dark:text-ink-400 dark:hover:border-ink-100 dark:hover:text-ink-100"
+                      className="min-h-10 rounded-full border border-ink-300 px-3 py-2 text-xs text-ink-600 transition-colors hover:border-ink-900 hover:text-ink-950 dark:border-ink-700 dark:text-ink-400 dark:hover:border-ink-100 dark:hover:text-ink-100"
                     >
                       Run again
                     </button>
                     <button
                       onClick={(e) => remove(e, h)}
                       aria-label={`Delete the analysis for ${h.name}`}
-                      className="grid h-7 w-7 place-items-center rounded text-ink-300 opacity-0 transition-all hover:bg-rose-600/10 hover:text-rose-700 focus:opacity-100 group-hover:opacity-100 dark:text-ink-700 dark:hover:text-rose-400"
+                      className="grid h-10 w-10 place-items-center rounded text-ink-500 transition-colors hover:bg-rose-600/10 hover:text-rose-700 dark:text-ink-400 dark:hover:text-rose-400"
                     >
                       <Trash2 size={14} />
                     </button>
-                    <ArrowUpRight size={16}
-                      className="text-ink-300 transition-all duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-ink-950 dark:text-ink-700 dark:group-hover:text-ink-100" />
                   </div>
-                </Link>
+                </div>
               </StaggerItem>
             ))}
           </Stagger>
