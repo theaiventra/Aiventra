@@ -78,6 +78,9 @@ export default function Interview() {
   const [thinking, setThinking] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [startAttempt, setStartAttempt] = useState(0);
+  const failedAnswer = useRef<{ text: string; tapped: boolean } | null>(null);
+  const sending = useRef(false);
   const [showText, setShowText] = useState(false);
   /** Options tapped so far on a multi-select question. Sent together as one
       answer, optionally with whatever was typed. Cleared on every new question. */
@@ -145,6 +148,7 @@ export default function Interview() {
       setOpenCommitments(saved?.openCommitments ?? []);
       return;
     }
+    setError(null);
     api.startInterview(s.profile, d, selected, s.startupId)
       .then((res) => {
         if (ownerScope.current !== workspaceScope()) { router.replace("/dashboard"); return; }
@@ -155,13 +159,16 @@ export default function Interview() {
         setOpenCommitments(res.openCommitments ?? []);
         // The machine-readable briefing rides along with every turn, because the
         // server keeps no session state.
-        setBriefing((res.checklist ?? [])
-          .filter((c) => c.known)
-          .map((c) => `- ${c.label}: ${c.known}`)
-          .join("\n"));
+        const nextBriefing = (res.checklist ?? []).filter(c => c.known).map(c => `- ${c.label}: ${c.known}`).join("\n");
+        setBriefing(nextBriefing);
+        try {
+          saveSession({ archetype: selected, transcript: [{ area: res.reply.area, question: res.reply.text }], checklist: res.checklist,
+            interviewState: { messages: [res.reply], helpCount: 0, canFinish: false, done: false,
+              briefing: nextBriefing, remembered: res.remembered ?? "", openCommitments: res.openCommitments ?? [] } });
+        } catch { /* The question remains usable in this tab. */ }
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : String(e)));
-  }, [router]);
+  }, [router, startAttempt]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, thinking]);
 
@@ -230,8 +237,10 @@ export default function Interview() {
       ? override
       : [...picked, typed].filter(Boolean).join(JOIN)).trim();
     const onlyTapped = tapped || (override === undefined && picked.length > 0 && !typed);
-    if (!text || thinking || done || !profile) return;
+    if (!text || thinking || sending.current || done || !profile) return;
     if (ownerScope.current !== workspaceScope()) { router.replace("/dashboard"); return; }
+    sending.current = true;
+    failedAnswer.current = null;
     if (voice.enabled) voice.hold();
     const before: Snapshot = { messages, checklist, transcript, helpCount, canFinish, done };
     const mine: Message = { id: `f${transcript.length}`, role: "founder", text };
@@ -272,12 +281,27 @@ export default function Interview() {
       // question, so it is never read twice.
       if (after.done) { setDone(true); if (voice.enabled) void voice.toggle(); }
     } catch (e) {
+      failedAnswer.current = { text, tapped: onlyTapped };
       setError(e instanceof ApiError ? e.message : String(e));
       setDraft(text);
+      setShowText(true);
       setMessages((m) => m.slice(0, -1));
       // Back to the answer, ready to send again, rather than stuck waiting.
       if (voice.enabled) voice.pause();
-    } finally { setThinking(false); }
+    } finally { sending.current = false; setThinking(false); }
+  }
+
+  function retryInterview() {
+    if (thinking || sending.current) return;
+    if (!messages.length) {
+      setError(null);
+      started.current = false;
+      setStartAttempt(n => n + 1);
+      return;
+    }
+    const failed = failedAnswer.current;
+    if (failed) void send(draft.trim() || failed.text, draft.trim() === failed.text && failed.tapped);
+    else setError(null);
   }
 
   /** Put the interview back exactly as a snapshot had it. */
@@ -591,7 +615,7 @@ export default function Interview() {
               )}
             </div>
           )}
-          {error && <ErrorState body={error} onRetry={() => setError(null)} />}
+          {error && <ErrorState body={error} onRetry={retryInterview} />}
           <VoiceBar
             phase={voice.phase} error={voice.error} level={voice.level}
             onStopListening={voice.finish} onInterrupt={voice.interrupt}
