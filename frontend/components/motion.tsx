@@ -103,6 +103,7 @@ export function Bar({
     <div className={`w-full overflow-hidden rounded-full bg-ink-200 dark:bg-ink-800 ${height}`}>
       <motion.div
         className={`h-full rounded-full ${tone}`}
+        style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
         initial={reduce ? false : { width: 0 }}
         whileInView={{ width: `${Math.max(0, Math.min(100, value))}%` }}
         viewport={viewport}

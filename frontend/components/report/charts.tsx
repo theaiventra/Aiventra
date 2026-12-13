@@ -17,10 +17,11 @@ export function Radar({ scores }: { scores: CategoryScore[] }) {
   const ang = (i: number) => (Math.PI * 2 * i) / n - Math.PI / 2;
   const pt = (i: number, f: number) => [cx + Math.cos(ang(i)) * r * f, cy + Math.sin(ang(i)) * r * f] as const;
   const hovered = active !== null ? scores[active] : null;
+  const fraction = (value: number) => Number.isFinite(value) ? Math.max(0, Math.min(10, value)) / 10 : 0;
 
   return (
     <div>
-      <svg ref={ref} viewBox={`0 0 ${size} ${size}`} className="w-full max-w-[380px]" role="img"
+      <svg ref={ref} viewBox={`0 0 ${size} ${size}`} className="w-full max-w-[380px]" role="group"
         aria-label={scores.map((s) => `${s.label} ${s.score} of 10`).join(", ")}>
         <title>Readiness by category</title>
 
@@ -28,7 +29,7 @@ export function Radar({ scores }: { scores: CategoryScore[] }) {
           <motion.polygon
             key={f}
             points={scores.map((_, i) => pt(i, f).join(",")).join(" ")}
-            fill="none" className="stroke-ink-200 dark:stroke-ink-800" strokeWidth="1"
+            fill="none" className="stroke-ink-200 dark:stroke-ink-700" strokeWidth="1"
             initial={reduce ? false : { opacity: 0 }}
             animate={inView ? { opacity: 1 } : {}}
             transition={{ delay: 0.05 * ri, duration: 0.4 }}
@@ -36,11 +37,11 @@ export function Radar({ scores }: { scores: CategoryScore[] }) {
         ))}
         {scores.map((_, i) => {
           const [x, y] = pt(i, 1);
-          return <line key={i} x1={cx} y1={cy} x2={x} y2={y} className="stroke-ink-200 dark:stroke-ink-800" strokeWidth="1" />;
+          return <line key={i} x1={cx} y1={cy} x2={x} y2={y} className="stroke-ink-200 dark:stroke-ink-700" strokeWidth="1" />;
         })}
 
         <motion.polygon
-          points={scores.map((s, i) => pt(i, s.score / 10).join(",")).join(" ")}
+          points={scores.map((s, i) => pt(i, fraction(s.score)).join(",")).join(" ")}
           className="fill-ink-950/[0.07] stroke-ink-950 dark:fill-ink-50/[0.08] dark:stroke-ink-100"
           strokeWidth="1.5" strokeLinejoin="round"
           initial={reduce ? false : { scale: 0.4, opacity: 0 }}
@@ -50,7 +51,7 @@ export function Radar({ scores }: { scores: CategoryScore[] }) {
         />
 
         {scores.map((s, i) => {
-          const [x, y] = pt(i, s.score / 10);
+          const [x, y] = pt(i, fraction(s.score));
           return (
             <motion.circle
               key={s.key} cx={x} cy={y} r={active === i ? 5 : 2.5}
@@ -67,8 +68,21 @@ export function Radar({ scores }: { scores: CategoryScore[] }) {
           const anchor = Math.abs(lx - cx) < 14 ? "middle" : lx > cx ? "start" : "end";
           const on = active === i;
           return (
-            <g key={s.key} onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)}
-              className="cursor-default">
+            <g key={s.key} role="button" tabIndex={0}
+              aria-label={`${s.label}: ${s.score.toFixed(1)} out of 10. ${s.reason}`}
+              aria-pressed={on}
+              onMouseEnter={() => setActive(i)}
+              onFocus={() => setActive(i)}
+              onClick={() => setActive(i)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  setActive(i);
+                } else if (event.key === "Escape") {
+                  setActive(null);
+                }
+              }}
+              className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-400">
               <rect x={anchor === "end" ? lx - 88 : anchor === "middle" ? lx - 44 : lx - 2}
                 y={ly - 15} width="90" height="30" fill="transparent" />
               <text x={lx} y={ly - 4} textAnchor={anchor} dominantBaseline="middle"
@@ -96,7 +110,7 @@ export function Radar({ scores }: { scores: CategoryScore[] }) {
               <span className="font-medium text-ink-950 dark:text-ink-50">{hovered.label} — {hovered.reason}</span>{" "}
               {hovered.detail}
             </>
-          ) : "Hover a category for the reasoning behind its score."}
+          ) : "Hover, tap or focus a category for the reasoning behind its score."}
         </motion.p>
       </div>
     </div>
@@ -110,17 +124,20 @@ export function Dial({ value }: { value: number }) {
   const inView = useInView(ref, { once: true, margin: "-10%" });
   const reduce = useReducedMotion();
   const r = 46, c = 2 * Math.PI * r;
+  const progress = Number.isFinite(value) ? Math.max(0, Math.min(10, value)) / 10 : 0;
+  const dash = `${progress * c} ${c - progress * c}`;
 
   return (
     <div ref={ref} className="relative h-[120px] w-[120px] shrink-0">
       <svg viewBox="0 0 110 110" className="h-full w-full -rotate-90" role="img"
         aria-label={`Overall readiness ${value} out of 10`}>
         <title>Overall readiness</title>
-        <circle cx="55" cy="55" r={r} fill="none" className="stroke-ink-200 dark:stroke-ink-800" strokeWidth="2" />
+        <circle cx="55" cy="55" r={r} fill="none" className="stroke-ink-200 dark:stroke-ink-700" strokeWidth="2" />
         <motion.circle
           cx="55" cy="55" r={r} fill="none" stroke="currentColor" className={TONE[tone].text} strokeWidth="2" strokeLinecap="round"
+          strokeDasharray={dash}
           initial={reduce ? false : { strokeDasharray: `0 ${c}` }}
-          animate={inView ? { strokeDasharray: `${(value / 10) * c} ${c - (value / 10) * c}` } : {}}
+          animate={inView || reduce ? { strokeDasharray: dash } : {}}
           transition={{ duration: 1.2, ease: [0.16, 1, 0.3, 1], delay: 0.1 }}
         />
       </svg>
@@ -140,8 +157,9 @@ export function ScoreBar({ score, delay = 0 }: { score: number; delay?: number }
     <div className="h-px w-full overflow-hidden bg-ink-200 dark:bg-ink-800">
       <motion.div
         className={cn("h-full", TONE[toneForScore(score)].bar)}
+        style={{ width: `${Number.isFinite(score) ? Math.max(0, Math.min(10, score)) * 10 : 0}%` }}
         initial={reduce ? false : { width: 0 }}
-        whileInView={{ width: `${score * 10}%` }}
+        whileInView={{ width: `${Number.isFinite(score) ? Math.max(0, Math.min(10, score)) * 10 : 0}%` }}
         viewport={{ once: true, margin: "-10%" }}
         transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay }}
       />
