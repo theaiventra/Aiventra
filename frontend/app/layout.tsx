@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 // Runs before paint so the correct theme is applied with no flash.
-const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("aiventra:theme");var d=t?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;if(d)document.documentElement.classList.add("dark")}catch(e){}})()`;
+const THEME_SCRIPT = `(function(){var t=null;try{t=localStorage.getItem("aiventra:theme")}catch(e){}var d=t==="dark"||(t!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d)})()`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

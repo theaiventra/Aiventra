@@ -155,7 +155,7 @@ export function VerifyPayments({ reportKey }: { reportKey: string }) {
             {/* Razorpay, coming soon */}
             <div className="flex flex-col rounded-lg border border-dashed border-ink-300/80 p-4 dark:border-ink-700">
               <div className="flex flex-wrap items-center gap-2">
-                <Zap size={16} className="text-ink-500" />
+                <Zap size={16} className="text-ink-500 dark:text-ink-400" />
                 <p className="text-sm font-medium text-ink-950 dark:text-ink-50">Connect Razorpay</p>
                 <Chip className="bg-accent-500/10 text-accent-700 dark:bg-accent-400/10 dark:text-accent-300">Coming soon</Chip>
               </div>
@@ -170,7 +170,7 @@ export function VerifyPayments({ reportKey }: { reportKey: string }) {
 
           {err && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">{err}</p>}
 
-          <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-500">
+          <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-ink-500 dark:text-ink-400">
             <Lock size={12} className="mt-0.5 shrink-0" />
             <span>
               By uploading, you agree that your file is read by the Aiventra team and by an AI model (Claude,
@@ -191,7 +191,7 @@ function ProofState({ proof, checking }: { proof: RevenueProof | null | undefine
     if (checking && !proof.aiCheckedAt) {
       return (
         <div role="status" className="mt-2 flex items-start gap-2 text-sm leading-relaxed text-ink-700 dark:text-ink-300">
-          <Loader2 size={14} className="mt-1 shrink-0 animate-spin text-ink-500" />
+          <Loader2 size={14} className="mt-1 shrink-0 animate-spin text-ink-500 dark:text-ink-400" />
           <p>
             <span className="font-medium">Sent. Reading your file now.</span>{" "}
             {sent}The first check takes a minute or two. You can leave this page; your file is already with us.
@@ -202,7 +202,7 @@ function ProofState({ proof, checking }: { proof: RevenueProof | null | undefine
     if (proof.aiResult === "passed") {
       return (
         <div className="mt-2 flex items-start gap-2 text-sm leading-relaxed text-ink-700 dark:text-ink-300">
-          <CheckCircle2 size={14} className="mt-1 shrink-0 text-emerald-600" />
+          <CheckCircle2 size={14} className="mt-1 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <p>
             <span className="font-medium">Under review.</span>{" "}
             {sent}{proof.aiNote}
@@ -213,7 +213,7 @@ function ProofState({ proof, checking }: { proof: RevenueProof | null | undefine
     if (proof.aiResult === "no_revenue" || proof.aiResult === "not_proof" || proof.aiResult === "unreadable") {
       return (
         <div className="mt-2 flex items-start gap-2 text-sm leading-relaxed text-ink-700 dark:text-ink-300">
-          <AlertCircle size={14} className="mt-1 shrink-0 text-amber-600" />
+          <AlertCircle size={14} className="mt-1 shrink-0 text-amber-600 dark:text-amber-400" />
           <p>
             <span className="font-medium">
               {proof.aiResult === "unreadable" ? "We couldn’t read that file." : "That file may not be what we need."}
@@ -225,7 +225,7 @@ function ProofState({ proof, checking }: { proof: RevenueProof | null | undefine
     }
     return (
       <div className="mt-2 flex items-start gap-2 text-sm leading-relaxed text-ink-700 dark:text-ink-300">
-        <Clock size={14} className="mt-1 shrink-0 text-amber-600" />
+        <Clock size={14} className="mt-1 shrink-0 text-amber-600 dark:text-amber-400" />
         <p>
           <span className="font-medium">Under review.</span>{" "}
           {sent}
@@ -237,7 +237,7 @@ function ProofState({ proof, checking }: { proof: RevenueProof | null | undefine
   if (proof?.status === "rejected") {
     return (
       <div className="mt-2 flex items-start gap-2 text-sm leading-relaxed text-ink-700 dark:text-ink-300">
-        <XCircle size={14} className="mt-1 shrink-0 text-rose-600" />
+        <XCircle size={14} className="mt-1 shrink-0 text-rose-600 dark:text-rose-400" />
         <p>
           <span className="font-medium">We couldn&rsquo;t verify {proof.fileName || "that file"}.</span>{" "}
           {proof.reviewNote || "Please send a clearer statement."}

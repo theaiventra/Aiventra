@@ -288,9 +288,9 @@ export function Decisions({ data }: { data: DecisionPlan }) {
                 <p className="text-sm font-medium text-ink-900 dark:text-ink-100">
                   &ldquo;{q.question}&rdquo;
                 </p>
-                {q.whyAsk && <p className="mt-1 text-xs text-ink-500">Tests: {q.whyAsk}</p>}
+                {q.whyAsk && <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">Tests: {q.whyAsk}</p>}
                 {q.whatWouldChangeYourMind && (
-                  <p className="mt-0.5 text-xs text-ink-500">
+                  <p className="mt-0.5 text-xs text-ink-500 dark:text-ink-400">
                     You are wrong if they say: {q.whatWouldChangeYourMind}
                   </p>
                 )}
@@ -315,7 +315,7 @@ export function Decisions({ data }: { data: DecisionPlan }) {
                 <p className="mt-1.5 text-sm text-ink-800 dark:text-ink-200">
                   <span className="text-ink-400">Only if: </span>{p.trigger}
                 </p>
-                <div className="mt-2 grid gap-x-8 gap-y-1 text-xs text-ink-500 sm:grid-cols-2">
+                <div className="mt-2 grid gap-x-8 gap-y-1 text-xs text-ink-500 dark:text-ink-400 sm:grid-cols-2">
                   {p.keeps && <span>Keeps: {p.keeps}</span>}
                   {p.changes && <span>Changes: {p.changes}</span>}
                 </div>
@@ -329,7 +329,7 @@ export function Decisions({ data }: { data: DecisionPlan }) {
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <Label>Ready to raise?</Label>
           {data.readinessAssessed === false ? (
-            <p className="text-h2 font-medium text-ink-500">Not assessed</p>
+            <p className="text-h2 font-medium text-ink-500 dark:text-ink-400">Not assessed</p>
           ) : (
             <p className={cn("text-h2 font-medium", RAISE[data.readyToRaise].cls)}>
               {RAISE[data.readyToRaise].label}
@@ -348,7 +348,7 @@ export function Decisions({ data }: { data: DecisionPlan }) {
                 <Index n={m.order} />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-ink-900 dark:text-ink-100">{m.milestone}</p>
-                  <p className="mt-1 text-xs text-ink-500">{m.whyInvestorsCare}</p>
+                  <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">{m.whyInvestorsCare}</p>
                   {m.doneWhen && (
                     <p className="mt-0.5 text-xs text-ink-400">Done when: {m.doneWhen}</p>
                   )}
@@ -422,7 +422,7 @@ export function Live({ data }: { data: LiveIntelligence }) {
 
       {!data.researched && (
         <div className="flex items-start gap-2.5 rounded-md border border-amber-600/30 bg-amber-600/[0.05] px-3.5 py-2.5 text-xs leading-relaxed text-ink-600 dark:text-ink-300">
-          <Info size={13} className="mt-0.5 shrink-0 text-amber-600" />
+          <Info size={13} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
           <span>
             Nothing here was looked up. What a model remembers about a sector goes out of
             date quietly, so we would rather report nothing than something stale.
@@ -471,7 +471,7 @@ export function Live({ data }: { data: LiveIntelligence }) {
       )}
 
       {!!data.nothingFoundOn.length && (
-        <p className="text-xs leading-relaxed text-ink-400 dark:text-ink-600">
+        <p className="text-xs leading-relaxed text-ink-400 dark:text-ink-400">
           Nothing recent was found on: {data.nothingFoundOn.join(", ")}.
         </p>
       )}
@@ -508,8 +508,8 @@ export function MarketResearch({ data }: { data: MarketIntelligence }) {
           ? "border-emerald-600/25 bg-emerald-600/[0.04] text-ink-600 dark:text-ink-300"
           : "border-amber-600/30 bg-amber-600/[0.05] text-ink-600 dark:text-ink-300"
       )}>
-        {data.researched ? <Globe size={13} className="mt-0.5 shrink-0 text-emerald-600" />
-                         : <Info size={13} className="mt-0.5 shrink-0 text-amber-600" />}
+        {data.researched ? <Globe size={13} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                         : <Info size={13} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />}
         <span>
           {data.researched
             ? <>Every figure below links to the page it came from. Anything we could not source
@@ -573,7 +573,7 @@ export function MarketResearch({ data }: { data: MarketIntelligence }) {
       )}
 
       {!!data.notFound.length && (
-        <p className="text-xs leading-relaxed text-ink-400 dark:text-ink-600">
+        <p className="text-xs leading-relaxed text-ink-400 dark:text-ink-400">
           Nothing published was found on: {data.notFound.join(", ")}.
         </p>
       )}
@@ -596,8 +596,8 @@ function Sources({ items }: { items?: Source[] }) {
         <a key={s.url + i} href={s.url} target="_blank" rel="noopener noreferrer"
           title={s.title || s.url}
           className="inline-flex items-center gap-1 rounded border border-ink-200 px-1.5 py-0.5 text-xs
-                     text-ink-500 transition hover:border-ink-400 hover:text-ink-800
-                     dark:border-ink-800 dark:text-ink-500 dark:hover:text-ink-200">
+                     text-ink-500 dark:text-ink-400 transition hover:border-ink-400 hover:text-ink-800
+                     dark:border-ink-800 dark:text-ink-400 dark:hover:text-ink-200">
           <LinkIcon size={10} />
           {(() => { try { return new URL(s.url).hostname.replace(/^www\./, ""); } catch { return "source"; } })()}
         </a>
@@ -631,8 +631,8 @@ export function Competition({
           ? "border-emerald-600/25 bg-emerald-600/[0.04] text-ink-600 dark:text-ink-300"
           : "border-amber-600/30 bg-amber-600/[0.05] text-ink-600 dark:text-ink-300"
       )}>
-        {researched ? <Globe size={13} className="mt-0.5 shrink-0 text-emerald-600" />
-                    : <Info size={13} className="mt-0.5 shrink-0 text-amber-600" />}
+        {researched ? <Globe size={13} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    : <Info size={13} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />}
         <span>
           {researched
             ? <>Names marked <strong className="font-medium">Sources linked</strong> were found on the web and link to
@@ -1044,7 +1044,7 @@ export function Investor({ data }: { data: InvestorPerspective }) {
       <div>
         <div className="flex items-center gap-3">
           <span className={cn("rounded-full px-2.5 py-0.5 text-sm font-medium", TONE[tone].soft)}>{label}</span>
-          <span className="text-sm text-ink-500">on the evidence available today</span>
+          <span className="text-sm text-ink-500 dark:text-ink-400">on the evidence available today</span>
         </div>
         <p className="measure mt-4 text-base leading-relaxed text-ink-700 dark:text-ink-300">{data.verdict}</p>
       </div>
@@ -1162,7 +1162,7 @@ export function Checklist({ items }: { items: ChecklistItem[] }) {
     <div>
       <div className="flex items-center justify-between">
         <Label>Progress</Label>
-        <span className="num text-sm text-ink-500">{count} of {items.length}</span>
+        <span className="num text-sm text-ink-500 dark:text-ink-400">{count} of {items.length}</span>
       </div>
       <Progress value={(count / items.length) * 100} className="mt-2" />
 
@@ -1187,7 +1187,7 @@ export function Checklist({ items }: { items: ChecklistItem[] }) {
                         {on && <Check size={10} strokeWidth={3} className="text-white dark:text-ink-900" />}
                       </span>
                       <span className={cn("text-sm leading-relaxed",
-                        on ? "text-ink-400 line-through dark:text-ink-600" : "text-ink-700 dark:text-ink-300")}>
+                        on ? "text-ink-400 line-through dark:text-ink-400" : "text-ink-700 dark:text-ink-300")}>
                         {it.label}
                       </span>
                     </button>
@@ -1213,12 +1213,12 @@ export function ExportBar({ onPdf, summary }: { onPdf: () => void; summary: stri
       <Button onClick={onPdf} icon={<Download size={14} />}>Download PDF</Button>
       <Button variant="secondary"
         onClick={async () => { try { await navigator.clipboard.writeText(window.location.href); flash(setShared); } catch {} }}
-        icon={shared ? <CheckCircle2 size={14} className="text-emerald-600" /> : <Share2 size={14} />}>
+        icon={shared ? <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" /> : <Share2 size={14} />}>
         {shared ? "Link copied" : "Share"}
       </Button>
       <Button variant="secondary"
         onClick={async () => { try { await navigator.clipboard.writeText(summary); flash(setCopied); } catch {} }}
-        icon={copied ? <CheckCircle2 size={14} className="text-emerald-600" /> : <Copy size={14} />}>
+        icon={copied ? <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" /> : <Copy size={14} />}>
         {copied ? "Copied" : "Copy summary"}
       </Button>
     </div>

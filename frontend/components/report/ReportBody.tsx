@@ -135,7 +135,7 @@ export function ReportBody({
               <Dial value={report.overall} />
               <div>
                 <p className={cn("text-h3 font-medium", TONE[tone].text)}>{verdict}</p>
-                <p className="mt-1 text-sm text-ink-500">Overall readiness</p>
+                <p className="mt-1 text-sm text-ink-500 dark:text-ink-400">Overall readiness</p>
               </div>
             </div>
           </div>
@@ -293,7 +293,7 @@ export function ReportBody({
             </div>
             )}
 
-            <footer className="border-t border-ink-200 pt-6 text-xs text-ink-400 dark:border-ink-800 dark:text-ink-600">
+            <footer className="border-t border-ink-200 pt-6 text-xs text-ink-400 dark:border-ink-800 dark:text-ink-400">
               Generated {report.createdAt}.{" "}
               AI-generated assessment based on founder-reported information and available research.
               Conclusions are analytical opinions, not independently audited facts or guarantees of investment.

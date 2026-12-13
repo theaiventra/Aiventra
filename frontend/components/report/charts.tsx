@@ -54,7 +54,7 @@ export function Radar({ scores }: { scores: CategoryScore[] }) {
           return (
             <motion.circle
               key={s.key} cx={x} cy={y} r={active === i ? 5 : 2.5}
-              fill={TONE[toneForScore(s.score)].hex}
+              fill="currentColor" className={TONE[toneForScore(s.score)].text}
               initial={reduce ? false : { scale: 0, opacity: 0 }}
               animate={inView ? { scale: 1, opacity: 1 } : {}}
               transition={{ delay: 0.5 + i * 0.04, type: "spring", stiffness: 500, damping: 30 }}
@@ -73,11 +73,11 @@ export function Radar({ scores }: { scores: CategoryScore[] }) {
                 y={ly - 15} width="90" height="30" fill="transparent" />
               <text x={lx} y={ly - 4} textAnchor={anchor} dominantBaseline="middle"
                 className={cn("font-mono text-[9px] uppercase tracking-wider transition-colors",
-                  on ? "fill-ink-950 dark:fill-ink-50" : "fill-ink-400 dark:fill-ink-600")}>
+                  on ? "fill-ink-950 dark:fill-ink-50" : "fill-ink-400 dark:fill-ink-400")}>
                 {s.label}
               </text>
               <text x={lx} y={ly + 9} textAnchor={anchor} dominantBaseline="middle"
-                className="num text-[11px] font-medium" fill={TONE[toneForScore(s.score)].hex}>
+                className={cn("num text-[11px] font-medium", TONE[toneForScore(s.score)].text)} fill="currentColor">
                 {s.score.toFixed(1)}
               </text>
             </g>
@@ -89,7 +89,7 @@ export function Radar({ scores }: { scores: CategoryScore[] }) {
         <motion.p
           key={hovered?.key ?? "idle"}
           initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}
-          className="text-sm text-ink-500"
+          className="text-sm text-ink-500 dark:text-ink-400"
         >
           {hovered ? (
             <>
@@ -118,7 +118,7 @@ export function Dial({ value }: { value: number }) {
         <title>Overall readiness</title>
         <circle cx="55" cy="55" r={r} fill="none" className="stroke-ink-200 dark:stroke-ink-800" strokeWidth="2" />
         <motion.circle
-          cx="55" cy="55" r={r} fill="none" stroke={TONE[tone].hex} strokeWidth="2" strokeLinecap="round"
+          cx="55" cy="55" r={r} fill="none" stroke="currentColor" className={TONE[tone].text} strokeWidth="2" strokeLinecap="round"
           initial={reduce ? false : { strokeDasharray: `0 ${c}` }}
           animate={inView ? { strokeDasharray: `${(value / 10) * c} ${c - (value / 10) * c}` } : {}}
           transition={{ duration: 1.2, ease: [0.16, 1, 0.3, 1], delay: 0.1 }}

@@ -178,13 +178,13 @@ export function Field({
         <span className="text-sm font-medium text-ink-900 dark:text-ink-100">{label}</span>
         {optional && <span className="label">Optional</span>}
       </span>
-      {hint && <span className="mt-1 block text-xs text-ink-500">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-ink-500 dark:text-ink-400">{hint}</span>}
       <div className="mt-2">{children}</div>
       {/* A worked example teaches the shape of a good answer far faster than
           instructions do. Shown always, not just on focus — people who are
           unsure are exactly the ones who never focus the field. */}
       {example && (
-        <span className="mt-1.5 block text-xs leading-relaxed text-ink-400 dark:text-ink-500">
+        <span className="mt-1.5 block text-xs leading-relaxed text-ink-400 dark:text-ink-400">
           Example: <span className="italic">{example}</span>
         </span>
       )}
@@ -210,7 +210,7 @@ export function EmptyState({
       <div className="mx-auto max-w-sm text-center">
         <div className="mx-auto mb-6 h-px w-12 bg-ink-300 dark:bg-ink-700" />
         <h3 className="text-h2 text-ink-950 dark:text-ink-50">{title}</h3>
-        <p className="mt-2 text-sm leading-relaxed text-ink-500">{body}</p>
+        <p className="mt-2 text-sm leading-relaxed text-ink-500 dark:text-ink-400">{body}</p>
         {action && <div className="mt-7">{action}</div>}
       </div>
     </div>
@@ -341,9 +341,9 @@ export function ProcessingState({
               )}
             </span>
             <span className={cn("text-sm transition-colors duration-300",
-              state === "todo" ? "text-ink-400 dark:text-ink-600"
+              state === "todo" ? "text-ink-400 dark:text-ink-400"
                 : state === "active" ? "font-medium text-ink-950 dark:text-ink-50"
-                : "text-ink-500")}>
+                : "text-ink-500 dark:text-ink-400")}>
               {s.label}
             </span>
           </li>
