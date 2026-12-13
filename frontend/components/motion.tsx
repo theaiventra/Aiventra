@@ -64,21 +64,31 @@ export function CountUp({
   const ref = React.useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true, margin: "-10% 0px" });
   const reduce = useReducedMotion();
-  const [val, setVal] = React.useState(reduce ? to : 0);
+  // The authoritative score must be present even before hydration or scrolling.
+  // Animate subsequent changes only; the initial render must never invent a zero.
+  const [val, setVal] = React.useState(to);
+  const current = React.useRef(to);
 
   React.useEffect(() => {
-    if (!inView || reduce) return;
-    const controls = animate(0, to, {
+    if (!inView || reduce || current.current === to) {
+      current.current = to;
+      setVal(to);
+      return;
+    }
+    const controls = animate(current.current, to, {
       duration,
       ease: [0.16, 1, 0.3, 1],
-      onUpdate: (v) => setVal(v),
+      onUpdate: (v) => {
+        current.current = v;
+        setVal(v);
+      },
     });
     return () => controls.stop();
   }, [inView, to, duration, reduce]);
 
   return (
     <span ref={ref} className={className}>
-      {val.toFixed(decimals)}{suffix}
+      {(reduce || !inView ? to : val).toFixed(decimals)}{suffix}
     </span>
   );
 }
