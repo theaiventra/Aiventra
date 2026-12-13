@@ -8,21 +8,10 @@ import { authEnabled, currentSession } from "@/lib/supabase";
 import type { Depth } from "@/lib/report-types";
 import { workspaceScope, workspaceStorage } from "@/lib/workspace-storage";
 
-const FULL_STAGES = [
-  { key: "summary", label: "Summarising the interview", ms: 900 },
-  { key: "problem", label: "Validating the problem", ms: 1100 },
-  { key: "market", label: "Sizing the market", ms: 1000 },
-  { key: "competition", label: "Mapping competition", ms: 1200 },
-  { key: "model", label: "Testing the business model", ms: 900 },
-  { key: "risk", label: "Identifying critical risks", ms: 1100 },
-  { key: "screening", label: "Checking the screening checklist", ms: 900 },
-  { key: "score", label: "Scoring investment readiness", ms: 800 },
-];
-
-const QUICK_STAGES = [
-  { key: "summary", label: "Reading back what you said", ms: 800 },
-  { key: "judge", label: "Weighing the business", ms: 1000 },
-  { key: "score", label: "Scoring the overview", ms: 800 },
+const STAGES = [
+  { key: "prepare", label: "Reading your saved interview" },
+  { key: "analyze", label: "Generating your assessment" },
+  { key: "ready", label: "Report ready" },
 ];
 
 export default function Analyzing() {
@@ -32,13 +21,12 @@ export default function Analyzing() {
   const [error, setError] = useState<string | null>(null);
   const started = useRef(false);
 
-  const stages = depth === "quick" ? QUICK_STAGES : FULL_STAGES;
-
+  const [slow, setSlow] = useState(false);
   useEffect(() => {
-    if (step >= stages.length - 1) return;
-    const t = setTimeout(() => setStep((s) => s + 1), stages[step].ms);
-    return () => clearTimeout(t);
-  }, [step, stages]);
+    if (step !== 1 || error) return;
+    const timer = setTimeout(() => setSlow(true), 25000);
+    return () => clearTimeout(timer);
+  }, [step, error]);
 
   useEffect(() => {
     if (started.current) return;
@@ -51,6 +39,9 @@ export default function Analyzing() {
     }
     const d: Depth = s.depth ?? "full";
     setDepth(d);
+    // The backend returns the assessment as a single response. Do not imply
+    // that individual sections have finished before the response arrives.
+    setStep(1);
 
     const done = (id: string, path: string) => {
       setStep(99);
@@ -121,7 +112,10 @@ export default function Analyzing() {
           <>
             <ErrorState title="Could not generate the report" body={error} onRetry={() => window.location.reload()} />
             <div className="mt-4">
-              <Button variant="secondary" onClick={() => router.push("/onboarding")}>Start over</Button>
+              <div className="flex flex-wrap gap-3">
+                <Button variant="secondary" onClick={() => router.push("/interview")}>Return to interview</Button>
+                <Button variant="ghost" onClick={() => router.push("/dashboard")}>My analyses</Button>
+              </div>
             </div>
           </>
         ) : (
@@ -132,14 +126,14 @@ export default function Analyzing() {
             </h1>
             <p className="mt-3 text-base text-ink-600 dark:text-ink-400">
               {depth === "quick"
-                ? "A short read, checked against what you actually said."
-                : "Each section is generated separately, then checked against what you actually said."}
+                ? "Preparing a short assessment from your interview answers."
+                : "Preparing your interview assessment and available research."}
             </p>
             <div className="mt-9">
-              <ProcessingState stages={stages} current={step} />
+              <ProcessingState stages={STAGES} current={step} />
             </div>
             <p className="mt-9 text-sm text-ink-500 dark:text-ink-400">
-              {depth === "quick" ? "Usually about 10 seconds." : "This usually takes 20 to 40 seconds."}
+              {slow && step === 1 ? "Still working. Research and model responses can take longer than expected. Your interview remains saved in this browser." : "Your report will open when the assessment is ready."}
             </p>
           </>
         )}
