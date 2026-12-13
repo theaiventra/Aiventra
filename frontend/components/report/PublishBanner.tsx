@@ -4,7 +4,9 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAccount } from "@/components/AccountButton";
 import { Button, cn } from "@/components/ui";
-import { ApiError, loadSession, loadPublicationSession, memoryApi, savePublicationSession, saveSession } from "@/lib/api";
+import { ApiError } from "@/lib/api";
+import { saveAssessmentToAccount } from "@/lib/account-save";
+import Link from "next/link";
 import { rememberNext } from "@/lib/supabase";
 
 /**
@@ -17,27 +19,7 @@ import { rememberNext } from "@/lib/supabase";
  * verify, and have to redo thirty questions.
  */
 export async function saveReportToAccount(reportKey: string): Promise<string | undefined> {
-  const current = loadSession();
-  const active = current.report?.id === reportKey;
-  const s = active ? current : loadPublicationSession(reportKey);
-  if (s.report?.id === reportKey && s.profile && s.savedReportId !== reportKey) {
-    const saved = await memoryApi.saveRun({
-      profile: s.profile,
-      checklist: s.checklist ?? [],
-      depth: "full",
-      report: s.report,
-      startupId: s.startupId,
-      questionsAsked: (s.transcript ?? []).length,
-      finishedEarly: Boolean(s.finishedEarly),
-    });
-    if (saved?.startupId) {
-      const update = { startupId: saved.startupId, savedReportId: reportKey };
-      if (active && loadSession().report?.id === reportKey) saveSession(update);
-      else savePublicationSession(reportKey, { ...s, ...update });
-      return saved.startupId;
-    }
-  }
-  return s.report?.id === reportKey ? s.startupId : undefined;
+  return saveAssessmentToAccount(reportKey);
 }
 
 /**
@@ -70,7 +52,7 @@ export function PublishBanner({ reportKey }: { reportKey: string }) {
       await saveReportToAccount(reportKey);
       router.push("/founder");
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "Could not save your report. Try again.");
+      setErr(e instanceof ApiError || e instanceof Error ? e.message : "Could not save your report. Try again.");
       setBusy(false);
     }
   }, [account.enabled, account.signedIn, reportKey, router]);
@@ -100,10 +82,10 @@ export function PublishBanner({ reportKey }: { reportKey: string }) {
             Add a few details about you and your startup, then publish. Your profile and this report
             appear on Aiventra&rsquo;s investor page only after you press Publish.
           </p>
-          {err && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">{err}</p>}
+          {err && <div role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">{err} <Link href="/founder" className="underline underline-offset-4">Manage saved reports</Link></div>}
         </div>
       </div>
-      <Button size="lg" variant="accent" loading={busy} onClick={go}
+      <Button size="lg" variant="accent" loading={busy} disabled={account.enabled && !account.ready} onClick={go}
         icon={<ArrowRight size={15} />} className="shrink-0">
         {account.enabled && account.ready && !account.signedIn ? "Sign in to publish" : "Publish to investors"}
       </Button>

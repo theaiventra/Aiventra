@@ -347,6 +347,7 @@ export const memoryApi = {
     profile: StartupProfile;
     checklist: AreaState[];
     depth: Depth;
+    archetype?: InterviewArchetype;
     report?: Report;
     quick?: QuickReport;
     startupId?: string;

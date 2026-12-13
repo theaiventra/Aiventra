@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { HelpPanel } from "@/components/Term";
+import { AccountSaveStatus } from "@/components/report/AccountSaveStatus";
 import { Dial } from "@/components/report/charts";
 import {
   AiLabel, Button, Chip, Divider, Label, Logo, Skeleton, TONE, cn, toneForScore,
@@ -87,6 +88,7 @@ export default function Overview({ params }: { params: { id: string } }) {
 
       <div className="mx-auto max-w-[720px] px-6 py-12">
         <Link href="/dashboard" className="no-print mb-6 inline-block text-sm text-ink-600 underline underline-offset-4 dark:text-ink-400">My analyses</Link>
+        <AccountSaveStatus reportId={report.id} />
         <div className="flex flex-wrap items-center gap-2">
           <Label>Quick overview</Label>
           <Chip>{STAGE[report.profile.stage]}</Chip>

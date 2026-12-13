@@ -3,6 +3,7 @@ import { ArrowRight, Mic } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Dial, Radar } from "@/components/report/charts";
+import { AccountSaveStatus } from "@/components/report/AccountSaveStatus";
 import { PublishBanner } from "@/components/report/PublishBanner";
 import { VerifyPayments } from "@/components/report/VerifyPayments";
 import { Meta, Section } from "@/components/report/primitives";
@@ -114,6 +115,7 @@ export function ReportBody({
         {/* masthead */}
         <section className="py-12">
           {/* First thing on a finished report: put it in front of investors. */}
+          {founder && !isSample && <AccountSaveStatus reportId={reportKey} />}
           {founder && !isSample && <PublishBanner reportKey={reportKey} />}
           {/* Then: prove the revenue is real, so investors see "Revenue verified". */}
           {founder && !isSample && <VerifyPayments reportKey={reportKey} />}

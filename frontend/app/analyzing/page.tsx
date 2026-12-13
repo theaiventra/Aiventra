@@ -3,8 +3,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button, ErrorState, Label, Logo, ProcessingState } from "@/components/ui";
-import { ApiError, api, loadSession, memoryApi, recordHistory, saveSession } from "@/lib/api";
-import { authEnabled, currentSession } from "@/lib/supabase";
+import { ApiError, api, loadSession, recordHistory, saveSession } from "@/lib/api";
+import { authEnabled } from "@/lib/supabase";
+import { saveAssessmentToAccount } from "@/lib/account-save";
 import type { Depth } from "@/lib/report-types";
 import { workspaceScope, workspaceStorage } from "@/lib/workspace-storage";
 
@@ -48,34 +49,10 @@ export default function Analyzing() {
       setTimeout(() => router.push(`${path}/${id}`), 400);
     };
 
-    /* Save to the account if there is one. Wrapped and awaited-but-ignored on
-       purpose: a founder who has just answered thirty questions must never lose
-       their report because a database call failed. Local storage still holds it. */
     const remember = async (report: Parameters<typeof recordHistory>[0], kind: Depth) => {
-      if (!authEnabled) return;
-      try {
-        if (!(await currentSession()) || workspaceScope() !== scope) return;
-        // Keep the id this run was saved under. Without it nothing can ever
-        // BECOME a returning founder — the next interview would create a second
-        // startup instead of adding a session to this one.
-        const saved = await memoryApi.saveRun({
-          profile: s.profile!,
-          checklist: s.checklist ?? [],
-          depth: kind,
-          ...(kind === "quick" ? { quick: report as never } : { report: report as never }),
-          startupId: s.startupId,
-          questionsAsked: (s.transcript ?? []).length,
-          finishedEarly: Boolean(s.finishedEarly),
-        });
-        if (saved?.startupId && workspaceScope() === scope && (loadSession().report?.id === report.id || loadSession().quick?.id === report.id)) {
-          saveSession({
-            startupId: saved.startupId,
-            ...(kind === "full" ? { savedReportId: (report as { id?: string }).id } : {}),
-          });
-        }
-      } catch (e) {
-        console.warn("could not save this run to your account", e);
-      }
+      if (!authEnabled || scope === "guest" || workspaceScope() !== scope) return;
+      const snapshot = { ...s, ...(kind === "quick" ? { quick: report as import("@/lib/report-types").QuickReport, report: undefined } : { report: report as NonNullable<typeof s.report>, quick: undefined }) };
+      try { await saveAssessmentToAccount(report.id, snapshot); } catch { /* status is shown on the report */ }
     };
 
     if (d === "quick") {
