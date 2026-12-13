@@ -118,6 +118,7 @@ TAVILY_API_KEY   = <your search key, optional>
 SUPABASE_URL     = https://<project>.supabase.co
 SUPABASE_ANON_KEY = <anon key>
 SUPABASE_JWT_SECRET = <Project Settings -> API -> JWT Secret>
+REPORT_SIGNING_SECRET = <stable random server-only secret, at least 32 random bytes>
 ALLOWED_ORIGINS  = http://localhost:3000
 ENV              = production
 ```

@@ -803,6 +803,7 @@ class ExecutiveSummary(BaseModel):
 
 class Report(BaseModel):
     id: str
+    signature: Optional[str] = None
     profile: StartupProfile
     founder: str = ""
     createdAt: str
@@ -846,6 +847,7 @@ class QuickScore(BaseModel):
 
 class QuickReport(BaseModel):
     id: str
+    signature: Optional[str] = None
     profile: StartupProfile
     createdAt: str
     kind: Literal["quick"] = "quick"

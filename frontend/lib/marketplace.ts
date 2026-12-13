@@ -121,6 +121,7 @@ export interface StartupCardData {
   tractionVerified: boolean;
   dpiitRecognised: boolean;
   overall: number | null;
+  reportIntegrity?: "verified" | "unverified" | "invalid";
   tier: Tier | null;
   headline: string;
   reportDate?: string | null;

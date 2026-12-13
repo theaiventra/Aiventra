@@ -21,7 +21,7 @@ from typing import Any, Literal, Optional
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from . import db
+from . import db, report_integrity
 from .auth import Principal
 
 log = logging.getLogger("aiventra.marketplace")
@@ -415,6 +415,13 @@ def _reader_token(who: Optional[Principal]) -> str:
 
 
 def _card(listing: dict, founder: Optional[dict], report: Optional[dict]) -> dict:
+    integrity = report_integrity.status((report or {}).get("body"))
+    # Signed report body, not the separately editable database summary, is authoritative.
+    if integrity == "verified":
+        body = report["body"]
+        report = {**report, "overall": body["overall"], "headline": body.get("headline", "")}
+    elif integrity == "invalid":
+        report = None
     overall = report.get("overall") if report else None
     return {
         "startupId": listing["startup_id"],
@@ -429,6 +436,7 @@ def _card(listing: dict, founder: Optional[dict], report: Optional[dict]) -> dic
         "tractionVerified": bool(listing.get("traction_verified")),
         "dpiitRecognised": bool(listing.get("dpiit_recognised")),
         "overall": float(overall) if overall is not None else None,
+        "reportIntegrity": integrity,
         "tier": tier_for(overall),
         "headline": (report or {}).get("headline") or "",
         "reportDate": (report or {}).get("created_at"),
@@ -455,7 +463,7 @@ async def browse(who: Optional[Principal]) -> list[dict]:
         "select": "user_id,full_name,photo_url,role,commitment"})}
     report_ids = [l["report_id"] for l in listings if l.get("report_id")]
     reports = {r["id"]: r for r in (await db.select("reports", token, {
-        "id": _in_list(report_ids), "select": "id,overall,headline,created_at"})
+        "id": _in_list(report_ids), "select": "id,overall,headline,created_at,body"})
         if report_ids else [])}
     cards = [_card(l, founders.get(l["user_id"]), reports.get(l.get("report_id") or ""))
              for l in listings]
@@ -488,7 +496,7 @@ async def startup_detail(who: Optional[Principal], startup_id: str) -> dict:
         "card": _card(listing, founders[0] if founders else None, report),
         "listing": listing_out(listing),
         "founder": founder_out(founders[0] if founders else None),
-        "report": (report or {}).get("body"),
+        "report": (report or {}).get("body") if report_integrity.status((report or {}).get("body")) != "invalid" else None,
         "introSent": bool(sent),
     }
 

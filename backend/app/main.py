@@ -375,8 +375,9 @@ def _validate_report_transcript(req: ReportRequest) -> None:
 @app.post("/api/report", response_model=Report, dependencies=CHOOSABLE)
 async def report(req: ReportRequest):
     _validate_report_transcript(req)
+    from . import report_integrity
     try:
-        return await analyst.build_report(req.profile, req.transcript, req.checklist)
+        return report_integrity.sign(await analyst.build_report(req.profile, req.transcript, req.checklist))
     except analyst.ScoreUnavailable as e:
         raise HTTPException(503, "Scoring is temporarily unavailable. Your interview is retained; retry the analysis.") from e
 
@@ -384,8 +385,9 @@ async def report(req: ReportRequest):
 @app.post("/api/report/quick", response_model=QuickReport, dependencies=CHOOSABLE)
 async def report_quick(req: ReportRequest):
     _validate_report_transcript(req)
+    from . import report_integrity
     try:
-        return await analyst.build_quick_report(req.profile, req.transcript)
+        return report_integrity.sign(await analyst.build_quick_report(req.profile, req.transcript))
     except analyst.ScoreUnavailable as e:
         raise HTTPException(503, "Scoring is temporarily unavailable. Your interview is retained; retry the analysis.") from e
 
@@ -497,8 +499,12 @@ async def save_run(req: SaveRunRequest, who: Principal = Depends(require_user)):
     Wrapped end to end. A founder who has just answered thirty questions must
     never lose their report because a database call failed.
     """
+    from . import report_integrity
     if not db.configured():
         raise HTTPException(503, "Saving is not configured on this server.")
+    for result in (req.report, req.quick):
+        if result is not None and getattr(result, "signature", None) and report_integrity.status(result) != "verified":
+            raise HTTPException(422, "The report signature could not be verified. Re-run the analysis before saving.")
     try:
         found = await memory.ensure_startup(who, req.profile, req.startupId)
         if not found:

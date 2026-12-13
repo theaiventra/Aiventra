@@ -334,6 +334,7 @@ export interface Screening {
 
 export interface FullReport {
   id: string;
+  signature?: string | null;
   profile: StartupProfile;
   founder: string;
   createdAt: string;
@@ -383,6 +384,7 @@ export interface QuickScore {
 
 export interface QuickReport {
   id: string;
+  signature?: string | null;
   profile: StartupProfile;
   createdAt: string;
   kind: "quick";

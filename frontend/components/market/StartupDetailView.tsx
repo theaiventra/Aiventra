@@ -144,7 +144,11 @@ export function StartupDetailView({ d, signedIn, sample = false }: {
           <p className="mt-2 text-sm text-ink-500">
             {sample
               ? "A sample report, laid out exactly as investors see real ones. The company is invented; the market figures and competitors are real and linked to their sources."
-              : "Written by Aiventra from the founder\u2019s interview. Founders cannot edit it; they can only run a new interview."}
+              : card.reportIntegrity === "verified"
+                ? "Server signature verified. The report content matches the generated version; founder claims are not independently audited."
+                : card.reportIntegrity === "invalid"
+                  ? "The report signature could not be verified. The assessment has been withheld."
+                  : "Report origin has not been cryptographically verified. Treat scores and conclusions as unaudited."}
           </p>
         </div>
         {d.report?.scores?.length ? (

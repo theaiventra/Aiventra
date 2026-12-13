@@ -25,6 +25,7 @@ class Settings:
     supabase_anon_key: str = os.getenv("SUPABASE_ANON_KEY", "").strip()
     supabase_jwt_secret: str = os.getenv("SUPABASE_JWT_SECRET", "").strip()
     env: str = os.getenv("ENV", "development")
+    report_signing_secret: str = os.getenv("REPORT_SIGNING_SECRET", "").strip()
 
     # --- The automatic first check of an uploaded revenue PDF ---
     # A password for exactly one thing: storing that check's result, through the
