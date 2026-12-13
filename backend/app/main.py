@@ -50,12 +50,14 @@ _cors: dict = {
 if settings.allowed_origin_regex:
     _cors["allow_origin_regex"] = settings.allowed_origin_regex
 
-app.add_middleware(CORSMiddleware, **_cors)
-
 log.info("CORS origins=%s regex=%r", settings.allowed_origins, settings.allowed_origin_regex)
 
-_HITS: dict[str, deque] = defaultdict(deque)
+_HITS: dict[tuple[str, str], deque] = defaultdict(deque)
 _LIMIT, _WINDOW = 60, 60.0
+_REPORT_LIMIT = 8
+_MAX_BUCKETS = 20_000
+_LAST_SWEEP = 0.0
+_REPORT_PATHS = {"/api/report", "/api/report/quick", "/api/report/pdf"}
 
 
 @app.middleware("http")
@@ -65,15 +67,40 @@ async def rate_limit(request: Request, call_next):
     if request.method == "OPTIONS":
         return await call_next(request)
 
+    global _LAST_SWEEP
     ip = request.client.host if request.client else "unknown"
-    now = time.time()
-    hits = _HITS[ip]
-    while hits and now - hits[0] > _WINDOW:
-        hits.popleft()
-    if len(hits) >= _LIMIT:
-        return JSONResponse({"detail": "Too many requests. Wait a minute."}, status_code=429)
-    hits.append(now)
+    now = time.monotonic()
+    # Expire idle IP buckets globally. Otherwise one request per IP grows the
+    # process for its entire lifetime, even after those requests have expired.
+    if now - _LAST_SWEEP >= _WINDOW or len(_HITS) >= _MAX_BUCKETS:
+        for key, bucket in list(_HITS.items()):
+            if not bucket or now - bucket[-1] >= _WINDOW:
+                _HITS.pop(key, None)
+        _LAST_SWEEP = now
+
+    keys = [((ip, "all"), _LIMIT)]
+    if request.method == "POST" and request.url.path in _REPORT_PATHS:
+        keys.append(((ip, "report"), _REPORT_LIMIT))
+    buckets = []
+    for key, limit in keys:
+        if key not in _HITS and len(_HITS) >= _MAX_BUCKETS:
+            return JSONResponse({"detail": "The server is busy. Please retry shortly."},
+                                status_code=429, headers={"Retry-After": "60"})
+        hits = _HITS[key]
+        while hits and now - hits[0] >= _WINDOW:
+            hits.popleft()
+        if len(hits) >= limit:
+            retry = max(1, int(_WINDOW - (now - hits[0])) + 1)
+            return JSONResponse({"detail": "Too many requests. Please retry shortly."},
+                                status_code=429, headers={"Retry-After": str(retry)})
+        buckets.append(hits)
+    for bucket in buckets:
+        bucket.append(now)
     return await call_next(request)
+
+
+# CORS must wrap the limiter too, including its early 429 responses.
+app.add_middleware(CORSMiddleware, **_cors)
 
 
 @app.exception_handler(NoAPIKey)

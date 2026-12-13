@@ -1405,3 +1405,28 @@ def test_report_rejects_oversized_transcript(route):
     assert client.post(route, json={"profile": PROFILE, "transcript": transcript}).status_code == 413
     transcript = [{"question": "q", "answer": "a" * (settings.MAX_ANSWER_CHARS + 1)}]
     assert client.post(route, json={"profile": PROFILE, "transcript": transcript}).status_code == 413
+
+
+def test_report_requests_have_a_separate_budget_and_cors(monkeypatch):
+    from app import main
+    monkeypatch.setattr(main, "_REPORT_LIMIT", 1)
+    monkeypatch.setattr(main, "_LIMIT", 10)
+    headers = {"Origin": "http://localhost:3000"}
+    payload = {"profile": PROFILE, "transcript": []}
+    first = client.post("/api/report", json=payload, headers=headers)
+    assert first.status_code == 422
+    second = client.post("/api/report/quick", json=payload, headers=headers)
+    assert second.status_code == 429
+    assert second.headers["retry-after"]
+    assert second.headers["access-control-allow-origin"] == "http://localhost:3000"
+    assert client.get("/health").status_code == 200
+
+
+def test_rate_limiter_sweeps_idle_buckets(monkeypatch):
+    from app import main
+    from collections import deque
+    import time
+    main._HITS[("expired", "all")] = deque([time.monotonic() - 120])
+    monkeypatch.setattr(main, "_LAST_SWEEP", 0.0)
+    client.get("/health")
+    assert ("expired", "all") not in main._HITS
