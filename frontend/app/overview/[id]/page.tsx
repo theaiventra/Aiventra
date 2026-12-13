@@ -9,13 +9,15 @@ import {
   AiLabel, Button, Chip, Divider, Label, Logo, Skeleton, TONE, cn, toneForScore,
 } from "@/components/ui";
 import { ApiError, loadSession, memoryApi } from "@/lib/api";
-import { authEnabled, currentSession } from "@/lib/supabase";
+import { authEnabled, currentSession, rememberNext } from "@/lib/supabase";
+import { useAccount } from "@/components/AccountButton";
 import type { QuickReport } from "@/lib/report-types";
 import { workspaceStorage } from "@/lib/workspace-storage";
 
 const STAGE = { idea: "Just an idea", mvp: "Something built", revenue: "People paying" } as const;
 
 export default function Overview({ params }: { params: { id: string } }) {
+  const account = useAccount();
   const [resolved, setResolved] = useState<{ id: string; report: QuickReport | null; error?: string } | null>(null);
   const report = resolved?.id === params.id ? resolved.report : null;
   const missing = resolved?.id === params.id && !report;
@@ -50,11 +52,16 @@ export default function Overview({ params }: { params: { id: string } }) {
   if (missing) {
     return (
       <div className="mx-auto max-w-[560px] px-6 py-24 text-center">
-        <p className="text-h3 text-ink-900 dark:text-ink-100">Overview not found</p>
+        <h1 className="text-h3 text-ink-900 dark:text-ink-100">{resolved?.error ? "Overview unavailable" : "Overview not found"}</h1>
         <p className="mt-2 text-sm text-ink-600 dark:text-ink-400">
           {resolved?.error ?? "This overview was not found in this browser or account. Sign in to recover saved reports."}
         </p>
-        <Link href="/onboarding" className="mt-5 inline-block"><Button>Start an analysis</Button></Link>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <Link href="/dashboard"><Button>My analyses</Button></Link>
+          {account.enabled && account.ready && !account.signedIn && <Link href="/login" onClick={() => rememberNext(`/overview/${encodeURIComponent(params.id)}`)}><Button variant="secondary">Sign in</Button></Link>}
+          {resolved?.error && <Button variant="secondary" onClick={() => window.location.reload()}>Retry</Button>}
+          <Link href="/onboarding"><Button variant="ghost">Start an analysis</Button></Link>
+        </div>
       </div>
     );
   }
@@ -79,6 +86,7 @@ export default function Overview({ params }: { params: { id: string } }) {
       </header>
 
       <div className="mx-auto max-w-[720px] px-6 py-12">
+        <Link href="/dashboard" className="no-print mb-6 inline-block text-sm text-ink-600 underline underline-offset-4 dark:text-ink-400">My analyses</Link>
         <div className="flex flex-wrap items-center gap-2">
           <Label>Quick overview</Label>
           <Chip>{STAGE[report.profile.stage]}</Chip>
@@ -109,14 +117,14 @@ export default function Overview({ params }: { params: { id: string } }) {
         <Label>Scores</Label>
         <div className="mt-4 divide-y divide-ink-200 dark:divide-ink-800">
           {report.scores.map((s) => (
-            <div key={s.key} className="flex items-baseline gap-4 py-3 first:pt-0">
+            <div key={s.key} className="grid grid-cols-[2.25rem_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 py-3 first:pt-0 sm:grid-cols-[2.25rem_9rem_minmax(0,1fr)]">
               <span className={cn("num w-9 text-lg font-medium", TONE[toneForScore(s.score)].text)}>
                 {s.score.toFixed(1)}
               </span>
-              <span className="w-36 shrink-0 text-sm font-medium text-ink-900 dark:text-ink-100">
+              <span className="min-w-0 break-words text-sm font-medium text-ink-900 dark:text-ink-100">
                 {s.label}
               </span>
-              <span className="min-w-0 flex-1 text-sm text-ink-500 dark:text-ink-400">{s.note}</span>
+              <span className="col-start-2 min-w-0 break-words text-sm text-ink-500 dark:text-ink-400 sm:col-start-3">{s.note}</span>
             </div>
           ))}
         </div>
@@ -181,8 +189,7 @@ export default function Overview({ params }: { params: { id: string } }) {
         </div>
 
         <p className="mt-8 text-xs text-ink-400 dark:text-ink-400">
-          Generated {report.createdAt} from a six-question interview. Every claim is drawn from
-          your own answers; figures you never stated are removed before the report is produced.
+          Generated {report.createdAt} from your quick interview. AI-generated analysis based on founder-reported information; verify important claims before relying on it.
         </p>
       </div>
     </div>

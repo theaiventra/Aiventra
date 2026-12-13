@@ -7,11 +7,13 @@ import { HelpPanel } from "@/components/Term";
 import { ReportBody } from "@/components/report/ReportBody";
 import { Button, Logo } from "@/components/ui";
 import { ApiError, loadReport, loadSession, memoryApi } from "@/lib/api";
-import { authEnabled, currentSession } from "@/lib/supabase";
+import { authEnabled, currentSession, rememberNext } from "@/lib/supabase";
+import { useAccount } from "@/components/AccountButton";
 import { FULL_REPORT } from "@/lib/report-mock";
 import type { FullReport } from "@/lib/report-types";
 
 export default function Report({ params }: { params: { id: string } }) {
+  const account = useAccount();
   const isSample = params.id === FULL_REPORT.id;
   const [resolved, setResolved] = useState<{ id: string; report: FullReport | null; error?: string } | null>(null);
   const report = isSample ? FULL_REPORT : resolved?.id === params.id ? resolved.report : null;
@@ -64,6 +66,10 @@ export default function Report({ params }: { params: { id: string } }) {
         </div>
       </header>
 
+      {report && <div className="no-print mx-auto flex max-w-app flex-wrap items-center justify-between gap-2 px-6 pt-5">
+        <Link href="/dashboard" className="text-sm text-ink-600 underline underline-offset-4 dark:text-ink-400">My analyses</Link>
+        <Link href={`/pitch/${encodeURIComponent(params.id)}`} className="sm:hidden text-sm font-medium text-ink-900 underline underline-offset-4 dark:text-ink-100">Mock pitch</Link>
+      </div>}
       {report ? (
         <ReportBody report={report} reportKey={params.id} isSample={isSample} mode="founder" />
       ) : (
@@ -76,6 +82,7 @@ export default function Report({ params }: { params: { id: string } }) {
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Link href="/dashboard"><Button>My analyses</Button></Link>
+                {account.enabled && account.ready && !account.signedIn && <Link href="/login" onClick={() => rememberNext(`/report/${encodeURIComponent(params.id)}`)}><Button variant="secondary">Sign in</Button></Link>}
                 {resolved?.error && <Button variant="secondary" onClick={() => window.location.reload()}>Retry</Button>}
               </div>
             </>

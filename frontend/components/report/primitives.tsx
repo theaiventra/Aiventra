@@ -26,7 +26,7 @@ export function Section({
   children: React.ReactNode; ai?: boolean;
 }) {
   return (
-    <section id={id} className="scroll-mt-24 border-t border-ink-200 pt-10 dark:border-ink-800">
+    <section id={id} className="scroll-mt-36 xl:scroll-mt-24 border-t border-ink-200 pt-10 dark:border-ink-800">
       <Reveal>
         <div className="grid grid-cols-12 gap-x-6 gap-y-3 pb-9">
           <div className="col-span-12 flex items-baseline gap-5 lg:col-span-7">
