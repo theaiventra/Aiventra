@@ -196,12 +196,17 @@ async def build(profile: StartupProfile, report: Report) -> DecisionPlan:
     ctx = _ctx(profile, report)
     bands = rubric.all_as_prompt()
 
-    try:
-        decisions, path = await asyncio.gather(
-            _decisions(ctx), _path(ctx, bands), return_exceptions=False)
-    except Exception as e:
-        log.warning("decision plan failed: %s", e)
-        return DecisionPlan()
+    decisions, path = await asyncio.gather(
+        _decisions(ctx), _path(ctx, bands), return_exceptions=True)
+    # The two calls are independent: retain whichever analysis succeeded.
+    if isinstance(decisions, asyncio.CancelledError) or isinstance(path, asyncio.CancelledError):
+        raise asyncio.CancelledError()
+    if not isinstance(decisions, dict):
+        log.warning("decision priorities unavailable")
+        decisions = {}
+    if not isinstance(path, dict):
+        log.warning("decision path unavailable")
+        path = {}
 
     this_week = [
         Priority(rank=i + 1, action=_clean(p.get("action")), why=_clean(p.get("why"), 300),
@@ -266,6 +271,7 @@ async def build(profile: StartupProfile, report: Report) -> DecisionPlan:
         pivotNote=_clean(path.get("pivotNote"), 300),
         milestones=milestones,
         readyToRaise=_pick(path.get("readyToRaise"), _READY, "not_yet"),
+        readinessAssessed=path.get("readyToRaise") in _READY,
         raiseNote=_clean(path.get("raiseNote"), 600),
         applyTo=apply_to,
     )

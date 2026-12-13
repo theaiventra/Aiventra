@@ -206,11 +206,14 @@ const APPLY_KIND = {
 } as const;
 
 export function Decisions({ data }: { data: DecisionPlan }) {
-  if (!data.thisWeek.length && !data.oneThing) {
+  if (!data.thisWeek.length && !data.oneThing && !data.biggestRisk.risk &&
+      !data.customerQuestions.length && !data.pivots.length && !data.pivotNote &&
+      !data.milestones.length && !data.raiseNote && !data.applyTo.length &&
+      data.readinessAssessed !== true) {
     return (
       <p className="measure text-sm leading-relaxed text-ink-600 dark:text-ink-300">
-        The analysis did not produce a plan. Run the interview again and answer the areas you
-        skipped — the decisions here are built from what you were able to tell us.
+        The decision plan is unavailable for this report. Review any recommendations and
+        next steps in the other sections.
       </p>
     );
   }
@@ -325,9 +328,13 @@ export function Decisions({ data }: { data: DecisionPlan }) {
       <div>
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <Label>Ready to raise?</Label>
-          <p className={cn("text-h2 font-medium", RAISE[data.readyToRaise].cls)}>
-            {RAISE[data.readyToRaise].label}
-          </p>
+          {data.readinessAssessed === false ? (
+            <p className="text-h2 font-medium text-ink-500">Not assessed</p>
+          ) : (
+            <p className={cn("text-h2 font-medium", RAISE[data.readyToRaise].cls)}>
+              {RAISE[data.readyToRaise].label}
+            </p>
+          )}
         </div>
         {data.raiseNote && (
           <p className="measure mt-2 text-sm leading-relaxed text-ink-600 dark:text-ink-300">

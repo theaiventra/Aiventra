@@ -121,6 +121,7 @@ export interface DecisionPlan {
   pivotNote: string;
   milestones: RaiseMilestone[];
   readyToRaise: "not_yet" | "nearly" | "yes";
+  readinessAssessed?: boolean | null;
   raiseNote: string;
   applyTo: ApplicationTarget[];
 }

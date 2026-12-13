@@ -228,3 +228,33 @@ def test_the_report_context_includes_what_the_other_agents_found():
     assert "Students will not pay" in ctx
     assert "about 4,000 in my college" in ctx
     assert "Two funded players" in ctx
+
+
+def test_preserves_priorities_if_path_call_fails(monkeypatch):
+    async def fail_path(ctx, bands):
+        raise RuntimeError("temporary outage")
+
+    async def good_decisions(ctx):
+        return DECISIONS
+
+    monkeypatch.setattr(plan, "_path", fail_path)
+    monkeypatch.setattr(plan, "_decisions", good_decisions)
+    out = run(plan.build(PROFILE, REPORT))
+    assert out.oneThing == DECISIONS["oneThing"]
+    assert len(out.thisWeek) == 3
+    assert out.readinessAssessed is False
+
+
+def test_preserves_path_if_priorities_call_fails(monkeypatch):
+    async def fail_decisions(ctx):
+        raise RuntimeError("temporary outage")
+
+    async def good_path(ctx, bands):
+        return PATH
+
+    monkeypatch.setattr(plan, "_decisions", fail_decisions)
+    monkeypatch.setattr(plan, "_path", good_path)
+    out = run(plan.build(PROFILE, REPORT))
+    assert not out.thisWeek
+    assert out.milestones
+    assert out.readinessAssessed is True

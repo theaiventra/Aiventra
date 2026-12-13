@@ -540,6 +540,8 @@ class DecisionPlan(BaseModel):
     pivotNote: str = ""
     milestones: list[RaiseMilestone] = []
     readyToRaise: Literal["not_yet", "nearly", "yes"] = "not_yet"
+    # None preserves legacy reports; False means no valid assessment was returned.
+    readinessAssessed: Optional[bool] = None
     raiseNote: str = ""
     applyTo: list[ApplicationTarget] = []
 
