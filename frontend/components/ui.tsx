@@ -1,6 +1,7 @@
 "use client";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 import { AlertCircle, Check, ChevronDown, Loader2 } from "lucide-react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import * as React from "react";
 import { quick, spring } from "@/lib/motion";
 

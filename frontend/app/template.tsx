@@ -1,5 +1,6 @@
 "use client";
-import { motion, useReducedMotion } from "framer-motion";
+import { useReducedMotion } from "@/lib/useReducedMotion";
+import { motion } from "framer-motion";
 import { pageVariants } from "@/lib/motion";
 
 /**
@@ -9,9 +10,8 @@ import { pageVariants } from "@/lib/motion";
  */
 export default function Template({ children }: { children: React.ReactNode }) {
   const reduce = useReducedMotion();
-  if (reduce) return <>{children}</>;
   return (
-    <motion.div initial="hidden" animate="show" variants={pageVariants}>
+    <motion.div initial="hidden" animate="show" variants={reduce ? { hidden: { opacity: 1, y: 0 }, show: { opacity: 1, y: 0, transition: { duration: 0 } } } : pageVariants}>
       {children}
     </motion.div>
   );

@@ -1,5 +1,6 @@
 "use client";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useReducedMotion } from "@/lib/useReducedMotion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight, ArrowUp, ArrowUpRight, Check, Mic, Minus, Plus,
 } from "lucide-react";

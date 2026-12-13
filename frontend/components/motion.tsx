@@ -1,6 +1,7 @@
 "use client";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 import {
-  animate, motion, useInView, useReducedMotion, type Variants,
+  animate, motion, useInView, type Variants,
 } from "framer-motion";
 import * as React from "react";
 import { enter, revealUp, spring, stagger, staggerItem, viewport } from "@/lib/motion";
@@ -15,14 +16,14 @@ export function Reveal({
 }) {
   const reduce = useReducedMotion();
   const Comp = motion[as] as typeof motion.div;
-  if (reduce) return <div className={className}>{children}</div>;
   return (
     <Comp
       className={className}
       initial={{ opacity: 0, y }}
+      animate={reduce ? { opacity: 1, y: 0 } : undefined}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={viewport}
-      transition={{ ...enter, delay }}
+      transition={reduce ? { duration: 0 } : { ...enter, delay }}
     >
       {children}
     </Comp>
@@ -38,10 +39,9 @@ export function Stagger({
 }) {
   const reduce = useReducedMotion();
   const Comp = motion[as] as typeof motion.div;
-  if (reduce) return <div className={className}>{children}</div>;
   return (
-    <Comp className={className} initial="hidden" whileInView="show" viewport={viewport}
-      variants={stagger(gap, initial)}>
+    <Comp className={className} initial="hidden" animate={reduce ? "show" : undefined} whileInView="show" viewport={viewport}
+      variants={reduce ? stagger(0, 0) : stagger(gap, initial)}>
       {children}
     </Comp>
   );
@@ -52,8 +52,7 @@ export function StaggerItem({
 }: { children: React.ReactNode; className?: string; as?: "div" | "li" }) {
   const reduce = useReducedMotion();
   const Comp = motion[as] as typeof motion.div;
-  if (reduce) return <div className={className}>{children}</div>;
-  return <Comp className={className} variants={staggerItem}>{children}</Comp>;
+  return <Comp className={className} variants={reduce ? { hidden: { opacity: 1, y: 0 }, show: { opacity: 1, y: 0, transition: { duration: 0 } } } : staggerItem}>{children}</Comp>;
 }
 
 /* ---------------- numerals that count ---------------- */

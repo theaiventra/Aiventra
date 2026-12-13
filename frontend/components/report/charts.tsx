@@ -1,5 +1,6 @@
 "use client";
-import { motion, useInView, useReducedMotion } from "framer-motion";
+import { useReducedMotion } from "@/lib/useReducedMotion";
+import { motion, useInView } from "framer-motion";
 import { useRef, useState } from "react";
 import type { CategoryScore } from "@/lib/report-types";
 import { CountUp } from "@/components/motion";
