@@ -149,3 +149,15 @@ def test_search_layer_returns_empty_rather_than_raising_without_a_key(monkeypatc
     monkeypatch.setattr(s, "serper_key", "")
     assert research.has_search() is False
     assert run(research.search("anything")) == []
+
+
+def test_empty_search_provider_falls_through(monkeypatch):
+    from types import SimpleNamespace
+    async def empty(query, n):
+        return []
+    async def found(query, n):
+        return [research.SearchResult("source", "https://example.com", "evidence")]
+    monkeypatch.setattr(research, "has_search", lambda: True)
+    monkeypatch.setattr(research, "get_settings", lambda: SimpleNamespace(search_chain=["empty", "found"]))
+    monkeypatch.setattr(research, "_PROVIDERS", {"empty": empty, "found": found})
+    assert run(research.search("test"))[0].url == "https://example.com"

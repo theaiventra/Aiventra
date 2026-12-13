@@ -114,7 +114,10 @@ async def search(query: str, n: int = 6) -> list[SearchResult]:
         if fn is None:
             continue
         try:
-            return await fn(query, n)
+            found = await fn(query, n)
+            if found:
+                return found
+            # Empty results are not a reason to skip the remaining providers.
         except (_Retryable, httpx.TimeoutException, httpx.HTTPError) as e:
             log.warning("search provider %s failed: %s", name, e)
             last = e

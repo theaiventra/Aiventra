@@ -362,10 +362,19 @@ async def turn(req: TurnRequest):
     )
 
 
+def _validate_report_transcript(req: ReportRequest) -> None:
+    if not req.transcript or not any(t.answer and t.answer.strip() for t in req.transcript):
+        raise HTTPException(422, "Cannot build a report without an answered interview question.")
+    if len(req.transcript) > settings.MAX_TRANSCRIPT_TURNS:
+        raise HTTPException(413, "This interview has run too long.")
+    if any(len(t.answer or "") > settings.MAX_ANSWER_CHARS or
+           len(t.question) > settings.MAX_ANSWER_CHARS for t in req.transcript):
+        raise HTTPException(413, "An interview question or answer is too long.")
+
+
 @app.post("/api/report", response_model=Report, dependencies=CHOOSABLE)
 async def report(req: ReportRequest):
-    if not req.transcript:
-        raise HTTPException(422, "Cannot build a report from an empty transcript.")
+    _validate_report_transcript(req)
     try:
         return await analyst.build_report(req.profile, req.transcript, req.checklist)
     except analyst.ScoreUnavailable as e:
@@ -374,8 +383,7 @@ async def report(req: ReportRequest):
 
 @app.post("/api/report/quick", response_model=QuickReport, dependencies=CHOOSABLE)
 async def report_quick(req: ReportRequest):
-    if not req.transcript:
-        raise HTTPException(422, "Cannot build a report from an empty transcript.")
+    _validate_report_transcript(req)
     try:
         return await analyst.build_quick_report(req.profile, req.transcript)
     except analyst.ScoreUnavailable as e:
@@ -396,7 +404,7 @@ async def report_pdf(report_body: Report):
         data = pdf.render(report_body)
     except Exception as e:
         log.exception("pdf render failed")
-        raise HTTPException(500, f"PDF rendering failed: {e}")
+        raise HTTPException(500, "PDF rendering failed. Please try again.") from e
     name = "".join(c for c in report_body.profile.name if c.isalnum() or c in "-_") or "report"
     return Response(
         content=data,

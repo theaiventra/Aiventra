@@ -139,7 +139,7 @@ already covers specifically.{extra}"""
         followup=str(data.get("followup", ""))[:400],
         facts=str(data.get("facts", ""))[:200],
         alsoCovered=covered,
-        isQuestion=bool(data.get("isQuestion")),
+        isQuestion=data.get("isQuestion") is True,
     )
 
 

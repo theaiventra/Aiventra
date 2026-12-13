@@ -1389,3 +1389,19 @@ def test_the_report_ends_with_decisions_not_observations():
     assert all(x["trigger"] for x in p["pivots"]), "a pivot without a trigger is a verdict"
     assert p["readyToRaise"] in ("not_yet", "nearly", "yes")
     assert p["applyTo"], "it should say where to apply"
+
+
+@pytest.mark.parametrize("route", ["/api/report", "/api/report/quick"])
+def test_report_requires_answered_question(route):
+    response = client.post(route, json={"profile": PROFILE, "transcript": [{"question": "q", "answer": " "}]})
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("route", ["/api/report", "/api/report/quick"])
+def test_report_rejects_oversized_transcript(route):
+    from app.config import get_settings
+    settings = get_settings()
+    transcript = [{"question": "q", "answer": "answer"}] * (settings.MAX_TRANSCRIPT_TURNS + 1)
+    assert client.post(route, json={"profile": PROFILE, "transcript": transcript}).status_code == 413
+    transcript = [{"question": "q", "answer": "a" * (settings.MAX_ANSWER_CHARS + 1)}]
+    assert client.post(route, json={"profile": PROFILE, "transcript": transcript}).status_code == 413
