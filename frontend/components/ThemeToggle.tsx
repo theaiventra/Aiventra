@@ -25,7 +25,9 @@ export function ThemeToggle() {
     observer.observe(root, { attributes: true, attributeFilter: ["class"] });
     media.addEventListener("change", applyPreference);
     window.addEventListener("storage", onStorage);
-    sync();
+    // Reapply the saved choice after hydration and on each route mount.
+    // The before-paint script alone cannot guarantee the root class survives navigation.
+    applyPreference();
     setReady(true);
     return () => {
       observer.disconnect();

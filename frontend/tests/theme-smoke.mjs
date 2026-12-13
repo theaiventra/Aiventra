@@ -25,6 +25,7 @@ try {
   await page.screenshot({ path: "test-artifacts/report-light.png", fullPage: true });
   await page.getByRole("button", { name: "Switch to dark mode" }).click();
   await checkTheme(page, "dark");
+  assert.equal(await page.evaluate(() => localStorage.getItem("aiventra:theme")), "dark");
   const dark = await score.evaluate(el => getComputedStyle(el).fill);
   assert.notEqual(dark, light, "chart colors should adapt to the theme");
   await page.locator('svg[role="group"] g[role="button"]').first().focus();
@@ -33,6 +34,7 @@ try {
   await page.screenshot({ path: "test-artifacts/report-dark.png", fullPage: true });
   await page.goto(base + "/onboarding");
   await checkTheme(page, "dark");
+  assert.equal(await page.evaluate(() => localStorage.getItem("aiventra:theme")), "dark");
   assert.equal(await page.locator("select").first().evaluate(el => getComputedStyle(el).colorScheme), "dark");
   await page.getByRole("button", { name: "Switch to light mode" }).click();
   await page.reload();
