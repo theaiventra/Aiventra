@@ -98,7 +98,7 @@ export default function Dashboard() {
           <Button className="mt-3" variant="secondary" onClick={() => {
             if (!window.confirm("Import previous browser analyses into this workspace? Only continue if they belong to you.")) return;
             if (importLegacyWorkspace()) refresh();
-            else window.alert("The old data has been retained. This workspace already contains data or storage is unavailable.");
+            else window.alert("Could not import: this browser's storage is full or unavailable. Your old analyses are untouched; free some space and try again.");
           }}>Import previous browser analyses</Button>
         </div>
       )}

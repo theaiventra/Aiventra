@@ -13,7 +13,7 @@ import { ApiError, loadSession, memoryApi } from "@/lib/api";
 import { authEnabled, currentSession, rememberNext } from "@/lib/supabase";
 import { useAccount } from "@/components/AccountButton";
 import type { QuickReport } from "@/lib/report-types";
-import { workspaceStorage } from "@/lib/workspace-storage";
+import { hasLegacyWorkspace, workspaceStorage } from "@/lib/workspace-storage";
 
 const STAGE = { idea: "Just an idea", mvp: "Something built", revenue: "People paying" } as const;
 
@@ -56,6 +56,7 @@ export default function Overview({ params }: { params: { id: string } }) {
         <h1 className="text-h3 text-ink-900 dark:text-ink-100">{resolved?.error ? "Overview unavailable" : "Overview not found"}</h1>
         <p className="mt-2 text-sm text-ink-600 dark:text-ink-400">
           {resolved?.error ?? "This overview was not found in this browser or account. Sign in to recover saved reports."}
+          {hasLegacyWorkspace() && "Analyses made before the latest update are still in this browser: open My analyses and choose Import previous browser analyses."}
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <Link href="/dashboard"><Button>My analyses</Button></Link>

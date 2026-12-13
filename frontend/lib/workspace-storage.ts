@@ -49,17 +49,33 @@ export function hasLegacyWorkspace(): boolean {
   try { return enabled && keys().some(legacy); } catch { return false; }
 }
 
-/** Never delete the source data until all destination writes succeed. */
+function mergeHistory(here: string, old: string): string {
+  try {
+    const current = JSON.parse(here);
+    const previous = JSON.parse(old);
+    if (!Array.isArray(current) || !Array.isArray(previous)) return here;
+    const seen = new Set(current.map(h => h?.id));
+    return JSON.stringify([...current, ...previous.filter(h => h && !seen.has(h.id))]);
+  } catch { return here; }
+}
+
+/** Merge old browser data into this workspace. A founder who started something
+ * new before importing must still get their old analyses back, so data already
+ * here is never a reason to refuse. Nothing here is replaced, and the old copy
+ * is removed only after every write has succeeded. */
 export function importLegacyWorkspace(): boolean {
   try {
     const oldKeys = keys().filter(legacy);
     for (const key of oldKeys) {
       const raw = localStorage.getItem(key);
-      if (raw !== null && localStorage.getItem(scoped(key)) !== null) return false;
-    }
-    for (const key of oldKeys) {
-      const raw = localStorage.getItem(key);
-      if (raw !== null) workspaceStorage.setItem(key, raw);
+      if (raw === null) continue;
+      const here = localStorage.getItem(scoped(key));
+      if (here === null) workspaceStorage.setItem(key, raw);
+      else if (key === "aiventra:history") workspaceStorage.setItem(key, mergeHistory(here, raw));
+      // The interview in progress here stays. The old one is kept beside it
+      // (and in "Download my data") rather than thrown away.
+      else if (key === "aiventra:session" && here !== raw) workspaceStorage.setItem("aiventra:session:before-import", raw);
+      // A report with the same id is the same report: keep the one here.
     }
     for (const key of oldKeys) localStorage.removeItem(key);
     return true;

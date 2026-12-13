@@ -49,14 +49,39 @@ test("legacy data is retained without automatic assignment", () => {
   s.account("bob");
   assert.equal(s.workspaceStorage.getItem("aiventra:history"), null);
 });
-test("legacy import never overwrites existing workspace data", () => {
+test("legacy import merges into a workspace that already has data, replacing nothing", () => {
   const s = setup();
   s.account("alice");
-  s.storage.setItem("aiventra:history", "old");
-  s.workspaceStorage.setItem("aiventra:history", "new");
+  // Before the update: two analyses and an interview in progress.
+  s.storage.setItem("aiventra:history", JSON.stringify([{id:"old1"},{id:"both"}]));
+  s.storage.setItem("aiventra:report:old1", "old report");
+  s.storage.setItem("aiventra:report:both", "old copy");
+  s.storage.setItem("aiventra:session", "old draft");
+  // After the update the founder started something new before importing.
+  s.workspaceStorage.setItem("aiventra:history", JSON.stringify([{id:"new1"},{id:"both"}]));
+  s.workspaceStorage.setItem("aiventra:report:both", "new copy");
+  s.workspaceStorage.setItem("aiventra:session", "new draft");
+  assert.equal(s.importLegacyWorkspace(), true);
+  assert.deepEqual(JSON.parse(s.workspaceStorage.getItem("aiventra:history")), [{id:"new1"},{id:"both"},{id:"old1"}]);
+  assert.equal(s.workspaceStorage.getItem("aiventra:report:old1"), "old report");
+  assert.equal(s.workspaceStorage.getItem("aiventra:report:both"), "new copy");
+  assert.equal(s.workspaceStorage.getItem("aiventra:session"), "new draft");
+  assert.equal(s.workspaceStorage.getItem("aiventra:session:before-import"), "old draft");
+  assert.equal(s.hasLegacyWorkspace(), false);
+  // Importing again changes nothing.
+  assert.equal(s.importLegacyWorkspace(), true);
+  assert.equal(s.workspaceStorage.getItem("aiventra:session"), "new draft");
+});
+test("a failed legacy import leaves the old data where it was", () => {
+  const s = setup();
+  s.account("alice");
+  s.storage.setItem("aiventra:history", "[]");
+  s.storage.setItem("aiventra:report:old1", "old report");
+  const write = s.storage.setItem;
+  s.storage.setItem = (k, v) => { if (k.endsWith("report:old1")) throw new Error("quota"); write(k, v); };
   assert.equal(s.importLegacyWorkspace(), false);
-  assert.equal(s.storage.getItem("aiventra:history"), "old");
-  assert.equal(s.workspaceStorage.getItem("aiventra:history"), "new");
+  assert.equal(s.storage.getItem("aiventra:report:old1"), "old report");
+  assert.equal(s.hasLegacyWorkspace(), true);
 });
 test("guest publication transfers only the chosen report and not the account draft", () => {
   const s = setup();

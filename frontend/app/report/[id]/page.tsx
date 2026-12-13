@@ -11,6 +11,7 @@ import { authEnabled, currentSession, rememberNext } from "@/lib/supabase";
 import { useAccount } from "@/components/AccountButton";
 import { FULL_REPORT } from "@/lib/report-mock";
 import type { FullReport } from "@/lib/report-types";
+import { hasLegacyWorkspace } from "@/lib/workspace-storage";
 
 export default function Report({ params }: { params: { id: string } }) {
   const account = useAccount();
@@ -79,6 +80,7 @@ export default function Report({ params }: { params: { id: string } }) {
             <>
               <p className="measure mt-4 text-sm text-ink-600 dark:text-ink-300">
                 {resolved?.error ?? "This report was not found in this browser or account. Sign in to recover saved reports, or return to your analyses."}
+                {hasLegacyWorkspace() && "Analyses made before the latest update are still in this browser: open My analyses and choose Import previous browser analyses."}
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Link href="/dashboard"><Button>My analyses</Button></Link>
