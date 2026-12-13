@@ -11,6 +11,7 @@ import {
 import { ApiError, loadSession, memoryApi } from "@/lib/api";
 import { authEnabled, currentSession } from "@/lib/supabase";
 import type { QuickReport } from "@/lib/report-types";
+import { workspaceStorage } from "@/lib/workspace-storage";
 
 const STAGE = { idea: "Just an idea", mvp: "Something built", revenue: "People paying" } as const;
 
@@ -30,7 +31,7 @@ export default function Overview({ params }: { params: { id: string } }) {
     const s = loadSession().quick;
     if (valid(s)) { setResolved({ id, report: s }); return; }
     try {
-      const raw = localStorage.getItem(`aiventra:quick:${id}`);
+      const raw = workspaceStorage.getItem(`aiventra:quick:${id}`);
       const saved = raw ? JSON.parse(raw) : null;
       if (valid(saved)) { setResolved({ id, report: saved }); return; }
     } catch { /* storage unavailable */ }

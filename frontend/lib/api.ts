@@ -11,6 +11,7 @@ import type { Depth, FullReport as Report, QuickReport } from "./report-types";
 import { ANALYSIS_STAGES } from "./mock-data";
 import { accessToken, authEnabled } from "./supabase";
 import { aiHeaders, type ModelInfo } from "./ai";
+import { workspaceStorage } from "./workspace-storage";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -176,7 +177,7 @@ export const api = {
   async getHistory(): Promise<HistoryEntry[]> {
     if (typeof window === "undefined") return [];
     try {
-      const raw = window.localStorage.getItem("aiventra:history");
+      const raw = workspaceStorage.getItem("aiventra:history");
       return raw ? (JSON.parse(raw) as HistoryEntry[]) : [];
     } catch {
       return [];
@@ -188,13 +189,14 @@ export const api = {
 export function deleteAnalysis(id: string) {
   if (typeof window === "undefined") return;
   try {
-    const raw = window.localStorage.getItem("aiventra:history");
+    const raw = workspaceStorage.getItem("aiventra:history");
     const list: HistoryEntry[] = raw ? JSON.parse(raw) : [];
-    window.localStorage.setItem(
+    workspaceStorage.setItem(
       "aiventra:history", JSON.stringify(list.filter((h) => h.id !== id))
     );
-    window.localStorage.removeItem(`aiventra:report:${id}`);
-    window.localStorage.removeItem(`aiventra:quick:${id}`);
+    workspaceStorage.removeItem(`aiventra:report:${id}`);
+    workspaceStorage.removeItem(`aiventra:quick:${id}`);
+    workspaceStorage.removeItem(`aiventra:publish:${id}`);
     const session = loadSession();
     if (session.report?.id === id || session.quick?.id === id) {
       saveSession({ report: session.report?.id === id ? undefined : session.report,
@@ -242,13 +244,13 @@ export interface SessionState {
 export function saveSession(s: Partial<SessionState>) {
   if (typeof window === "undefined") return;
   const cur = loadSession();
-  window.localStorage.setItem(KEY, JSON.stringify({ ...cur, ...s }));
+  workspaceStorage.setItem(KEY, JSON.stringify({ ...cur, ...s }));
 }
 
 export function loadSession(): Partial<SessionState> {
   if (typeof window === "undefined") return {};
   try {
-    return JSON.parse(window.localStorage.getItem(KEY) || "{}");
+    return JSON.parse(workspaceStorage.getItem(KEY) || "{}");
   } catch {
     return {};
   }
@@ -257,7 +259,7 @@ export function loadSession(): Partial<SessionState> {
 export function recordHistory(report: Report | QuickReport, kind: Depth = "full") {
   if (typeof window === "undefined") return;
   try {
-    const raw = window.localStorage.getItem("aiventra:history");
+    const raw = workspaceStorage.getItem("aiventra:history");
     const list: HistoryEntry[] = raw ? JSON.parse(raw) : [];
     list.unshift({
       id: report.id,
@@ -267,17 +269,28 @@ export function recordHistory(report: Report | QuickReport, kind: Depth = "full"
       stage: report.profile.stage,
       kind,
     });
-    window.localStorage.setItem("aiventra:history", JSON.stringify(list.slice(0, 20)));
-    window.localStorage.setItem(`aiventra:report:${report.id}`, JSON.stringify(report));
+    workspaceStorage.setItem("aiventra:history", JSON.stringify(list.slice(0, 20)));
+    workspaceStorage.setItem(`aiventra:report:${report.id}`, JSON.stringify(report));
   } catch {
     /* storage full or disabled — history is a convenience, not a requirement */
   }
 }
 
+export function loadPublicationSession(id: string): Partial<SessionState> {
+  try {
+    const raw = workspaceStorage.getItem(`aiventra:publish:${id}`);
+    return raw ? JSON.parse(raw) : {};
+  } catch { return {}; }
+}
+
+export function savePublicationSession(id: string, s: Partial<SessionState>) {
+  workspaceStorage.setItem(`aiventra:publish:${id}`, JSON.stringify(s));
+}
+
 export function loadReport(id: string): Report | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(`aiventra:report:${id}`);
+    const raw = workspaceStorage.getItem(`aiventra:report:${id}`);
     return raw ? (JSON.parse(raw) as Report) : null;
   } catch {
     return null;

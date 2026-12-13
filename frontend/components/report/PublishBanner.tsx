@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAccount } from "@/components/AccountButton";
 import { Button, cn } from "@/components/ui";
-import { ApiError, loadSession, memoryApi, saveSession } from "@/lib/api";
+import { ApiError, loadSession, loadPublicationSession, memoryApi, savePublicationSession, saveSession } from "@/lib/api";
 import { rememberNext } from "@/lib/supabase";
 
 /**
@@ -17,7 +17,9 @@ import { rememberNext } from "@/lib/supabase";
  * verify, and have to redo thirty questions.
  */
 export async function saveReportToAccount(reportKey: string): Promise<string | undefined> {
-  const s = loadSession();
+  const current = loadSession();
+  const active = current.report?.id === reportKey;
+  const s = active ? current : loadPublicationSession(reportKey);
   if (s.report?.id === reportKey && s.profile && s.savedReportId !== reportKey) {
     const saved = await memoryApi.saveRun({
       profile: s.profile,
@@ -29,7 +31,9 @@ export async function saveReportToAccount(reportKey: string): Promise<string | u
       finishedEarly: Boolean(s.finishedEarly),
     });
     if (saved?.startupId) {
-      saveSession({ startupId: saved.startupId, savedReportId: reportKey });
+      const update = { startupId: saved.startupId, savedReportId: reportKey };
+      if (active && loadSession().report?.id === reportKey) saveSession(update);
+      else savePublicationSession(reportKey, { ...s, ...update });
       return saved.startupId;
     }
   }

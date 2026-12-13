@@ -13,6 +13,7 @@ import {
 import { authEnabled } from "@/lib/supabase";
 import type { HistoryEntry } from "@/lib/types";
 import type { Depth } from "@/lib/report-types";
+import { hasLegacyWorkspace, importLegacyWorkspace } from "@/lib/workspace-storage";
 
 const STAGE = { idea: "Idea", mvp: "Built", revenue: "Earning" } as const;
 
@@ -28,9 +29,11 @@ export default function Dashboard() {
   const account = useAccount();
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [draft, setDraft] = useState<{ name: string; answered: number; depth: Depth } | null>(null);
+  const [legacy, setLegacy] = useState(false);
   const [savedIds, setSavedIds] = useState<Record<string, string>>({});
 
   const refresh = useCallback(() => {
+    setLegacy(hasLegacyWorkspace());
     api.getHistory().then(setHistory);
     setDraft(unfinished());
     // Map saved startup names to their ids, so a re-run continues the same
@@ -43,7 +46,7 @@ export default function Dashboard() {
     }
   }, []);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => { refresh(); }, [refresh, account.ready, account.email]);
 
   /** Re-run an existing analysis. Carrying the startup id is what turns the
       next interview into session two rather than a second startup. */
@@ -90,6 +93,16 @@ export default function Dashboard() {
         </div>
       </Reveal>
 
+      {legacy && (
+        <div className="mt-6 rounded-lg border border-ink-200 px-5 py-4 dark:border-ink-800">
+          <p className="text-sm text-ink-700 dark:text-ink-300">Previous browser data is kept separately to protect account privacy. Import it only if the analyses belong to you.</p>
+          <Button className="mt-3" variant="secondary" onClick={() => {
+            if (!window.confirm("Import previous browser analyses into this workspace? Only continue if they belong to you.")) return;
+            if (importLegacyWorkspace()) refresh();
+            else window.alert("The old data has been retained. This workspace already contains data or storage is unavailable.");
+          }}>Import previous browser analyses</Button>
+        </div>
+      )}
       {/* Signed out: say what an account adds, once, without blocking anything. */}
       {account.enabled && account.ready && !account.signedIn && (
         <Reveal>

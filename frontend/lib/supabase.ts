@@ -1,5 +1,6 @@
 "use client";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
+import { authStorageKey, claimGuestPublication } from "./workspace-storage";
 
 /**
  * Accounts and memory across sessions.
@@ -23,7 +24,7 @@ export function supabase(): SupabaseClient | null {
   if (!authEnabled) return null;
   if (!client) {
     client = createClient(url, anonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: authStorageKey() },
     });
   }
   return client;
@@ -93,7 +94,10 @@ export async function signUpWithPassword(email: string, password: string) {
 }
 
 export async function signOut() {
-  await supabase()?.auth.signOut();
+  const sb = supabase();
+  if (!sb) return;
+  const { error } = await sb.auth.signOut();
+  if (error) throw error;
 }
 
 /* Where to go after signing in. A page that needs an account (the founder
@@ -110,7 +114,11 @@ export function takeNext(fallback = "/dashboard"): string {
   try {
     const p = sessionStorage.getItem(NEXT_KEY);
     sessionStorage.removeItem(NEXT_KEY);
-    if (p && p.startsWith("/") && !p.startsWith("//")) return p;
+    if (p && p.startsWith("/") && !p.startsWith("//") && !p.includes("\\")) {
+      const requested = p.match(/^\/report\/([^/?#]+)\?publish=1$/);
+      if (requested) claimGuestPublication(decodeURIComponent(requested[1]));
+      return p;
+    }
   } catch { /* private mode */ }
   return fallback;
 }

@@ -6,6 +6,7 @@ import { Button, ErrorState, Label, Logo, ProcessingState } from "@/components/u
 import { ApiError, api, loadSession, memoryApi, recordHistory, saveSession } from "@/lib/api";
 import { authEnabled, currentSession } from "@/lib/supabase";
 import type { Depth } from "@/lib/report-types";
+import { workspaceScope, workspaceStorage } from "@/lib/workspace-storage";
 
 const FULL_STAGES = [
   { key: "summary", label: "Summarising the interview", ms: 900 },
@@ -42,6 +43,7 @@ export default function Analyzing() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    const scope = workspaceScope();
     const s = loadSession();
     if (!s.profile || !s.transcript?.length) {
       setError("No interview found. Start from the beginning.");
@@ -61,7 +63,7 @@ export default function Analyzing() {
     const remember = async (report: Parameters<typeof recordHistory>[0], kind: Depth) => {
       if (!authEnabled) return;
       try {
-        if (!(await currentSession())) return;
+        if (!(await currentSession()) || workspaceScope() !== scope) return;
         // Keep the id this run was saved under. Without it nothing can ever
         // BECOME a returning founder — the next interview would create a second
         // startup instead of adding a session to this one.
@@ -74,7 +76,7 @@ export default function Analyzing() {
           questionsAsked: (s.transcript ?? []).length,
           finishedEarly: Boolean(s.finishedEarly),
         });
-        if (saved?.startupId) {
+        if (saved?.startupId && workspaceScope() === scope && (loadSession().report?.id === report.id || loadSession().quick?.id === report.id)) {
           saveSession({
             startupId: saved.startupId,
             ...(kind === "full" ? { savedReportId: (report as { id?: string }).id } : {}),
@@ -88,16 +90,18 @@ export default function Analyzing() {
     if (d === "quick") {
       api.buildQuickReport(s.profile, s.transcript)
         .then((quick) => {
+          if (workspaceScope() !== scope) throw new Error("Your account changed. Return to the interview in the original workspace.");
           saveSession({ quick });
           recordHistory(quick, "quick");
           void remember(quick, "quick");
-          try { localStorage.setItem(`aiventra:quick:${quick.id}`, JSON.stringify(quick)); } catch {}
+          try { workspaceStorage.setItem(`aiventra:quick:${quick.id}`, JSON.stringify(quick)); } catch {}
           done(quick.id, "/overview");
         })
         .catch((e) => setError(e instanceof ApiError ? e.message : String(e)));
     } else {
       api.buildReport(s.profile, s.transcript, s.checklist ?? [])
         .then((report) => {
+          if (workspaceScope() !== scope) throw new Error("Your account changed. Return to the interview in the original workspace.");
           saveSession({ report });
           recordHistory(report, "full");
           void remember(report, "full");

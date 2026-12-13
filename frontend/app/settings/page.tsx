@@ -1,4 +1,5 @@
 "use client";
+import { clearWorkspace, exportWorkspace } from "@/lib/workspace-storage";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -151,25 +152,33 @@ export default function Settings() {
         <Label>Data</Label>
         <Divider className="mt-3" />
         <div className="divide-y divide-ink-200 dark:divide-ink-800">
-          <Row title="Where your answers go" body="Interview text is sent to the configured model provider to generate questions and analysis. Nothing is stored on our servers.">
+          <Row title="Where your answers go" body="Interview text is sent to configured model providers. Local reports and transcripts are stored in this browser; signed-in runs may save reports and extracted facts to your account.">
             <p className="rounded-lg border border-ink-200 p-3 text-sm text-ink-600 dark:border-ink-800 dark:text-ink-400">
               On a free model tier, providers may use submitted content to improve their products.
               Move to a paid tier before entering anything confidential.
             </p>
           </Row>
-          <Row title="Export" body="Download everything this browser has stored.">
-            <Button variant="secondary">Download my data</Button>
+          <Row title="Export" body="Download analyses and interview data stored in this workspace on this browser.">
+            <Button variant="secondary" onClick={() => {
+              try {
+                const blob = new Blob([JSON.stringify(exportWorkspace(), null, 2)], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const anchor = document.createElement("a");
+                anchor.href = url; anchor.download = "aiventra-workspace.json"; anchor.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+              } catch { window.alert("Could not export local data."); }
+            }}>Download my data</Button>
           </Row>
-          <Row title="Delete everything" body="Removes all local reports and transcripts. Cannot be undone.">
+          <Row title="Delete local workspace data" body="Removes this workspace’s browser reports and transcripts, not saved cloud reports or other accounts. Cannot be undone.">
             {confirmDelete ? (
               <div className="flex flex-wrap items-center gap-2">
-                <Button variant="danger" onClick={() => { try { localStorage.clear(); } catch {} location.href = "/"; }}>
-                  Yes, delete everything
+                <Button variant="danger" onClick={() => { try { clearWorkspace(); location.href = "/"; } catch { window.alert("Could not clear local workspace data."); } }}>
+                  Yes, delete local data
                 </Button>
                 <Button variant="ghost" onClick={() => setConfirmDelete(false)}>Cancel</Button>
               </div>
             ) : (
-              <Button variant="secondary" onClick={() => setConfirmDelete(true)}>Delete all data</Button>
+              <Button variant="secondary" onClick={() => setConfirmDelete(true)}>Delete local data</Button>
             )}
           </Row>
         </div>
