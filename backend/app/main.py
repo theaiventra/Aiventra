@@ -499,9 +499,8 @@ async def get_memory(startup_id: str, who: Principal = Depends(require_user)):
     return await memory.recall(who, startup_id)
 
 
-@app.get("/api/reports/{report_id}")
-async def get_saved_report(report_id: str, who: Principal = Depends(require_user)):
-    """Recover the original generated report ID from the caller's account."""
+async def _saved_report_row(report_id: str, who: Principal):
+    """Recover a report belonging to the caller, including its saved location."""
     if not db.configured():
         raise HTTPException(503, "Saving is not configured on this server.")
     if not report_id or len(report_id) > 128:
@@ -509,7 +508,7 @@ async def get_saved_report(report_id: str, who: Principal = Depends(require_user
     try:
         rows = await db.select("reports", who.token, {
             "user_id": f"eq.{who.user_id}", "body->>id": f"eq.{report_id}",
-            "select": "body,user_id", "order": "created_at.desc", "limit": "1",
+            "select": "id,startup_id,body,user_id", "order": "created_at.desc", "limit": "1",
         })
     except Exception as e:
         log.warning("saved report retrieval failed")
@@ -522,7 +521,20 @@ async def get_saved_report(report_id: str, who: Principal = Depends(require_user
     from . import report_integrity
     if report_integrity.status(body) == "invalid":
         raise HTTPException(409, "This report failed its integrity check.")
-    return body
+    return rows[0]
+
+
+@app.get("/api/reports/{report_id}")
+async def get_saved_report(report_id: str, who: Principal = Depends(require_user)):
+    return (await _saved_report_row(report_id, who))["body"]
+
+
+@app.get("/api/reports/{report_id}/location")
+async def get_saved_report_location(report_id: str, who: Principal = Depends(require_user)):
+    row = await _saved_report_row(report_id, who)
+    if not row.get("id") or not row.get("startup_id"):
+        raise HTTPException(404, "Saved report location not found.")
+    return {"reportId": row["id"], "startupId": row["startup_id"]}
 
 
 class SaveRunRequest(BaseModel):

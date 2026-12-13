@@ -1,4 +1,4 @@
-import { loadSession, loadPublicationSession, memoryApi, savePublicationSession, saveSession, type SessionState } from "./api";
+import { ApiError, loadSession, loadPublicationSession, memoryApi, savePublicationSession, saveSession, type SessionState } from "./api";
 import { currentSession } from "./supabase";
 import { workspaceScope, workspaceStorage } from "./workspace-storage";
 
@@ -37,14 +37,26 @@ export async function saveAssessmentToAccount(id: string, snapshot?: Partial<Ses
   const active = current.report?.id === id || current.quick?.id === id;
   const s = snapshot ?? (active ? current : loadPublicationSession(id));
   if (s.savedReportId === id && s.startupId) { mark(id, scope, "saved"); return s.startupId; }
-  if (!s.profile || (s.report?.id !== id && s.quick?.id !== id)) {
-    throw new Error("This report's interview details are not available in this browser. You can manage previously saved reports from your investor profile.");
-  }
   const job = (async () => {
-    const account = await currentSession();
-    if (!account || workspaceScope() !== scope) throw new Error("Sign in to the original account to save this report.");
     mark(id, scope, "saving");
     try {
+      const account = await currentSession();
+      if (!account || workspaceScope() !== scope) throw new Error("Sign in to the original account to save this report.");
+      // Check the owner-only location before retrying an ambiguous save, or
+      // when opening a report recovered from another device.
+      if (!snapshot) {
+        try {
+          const existing = await memoryApi.reportLocation(id);
+          if (workspaceScope() !== scope) throw new Error("Your account changed while saving.");
+          if (existing.startupId && existing.reportId) {
+            mark(id, scope, "saved");
+            return existing.startupId;
+          }
+        } catch (e) {
+          if (!(e instanceof ApiError && e.status === 404)) throw e;
+        }
+      }
+      if (!s.profile || (s.report?.id !== id && s.quick?.id !== id)) throw new Error("This report’s interview details are not available in this browser. You can manage previously saved reports from your investor profile.");
       const quick = s.quick?.id === id ? s.quick : undefined;
       const report = s.report?.id === id ? s.report : undefined;
       const saved = await memoryApi.saveRun({

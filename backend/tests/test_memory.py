@@ -393,6 +393,17 @@ def test_saved_report_recovery_uses_owner_filter(configured, monkeypatch):
     assert response.json() == body
 
 
+def test_saved_report_location_is_owner_scoped(configured, monkeypatch):
+    async def fake_select(table, token, params):
+        assert table == "reports" and params["user_id"] == "eq.user-1"
+        return [{"id": "db-report", "startup_id": "startup-1", "user_id": "user-1", "body": {"id": "report-abc"}}]
+    monkeypatch.setattr(db, "select", fake_select)
+    response = client.get("/api/reports/report-abc/location", headers={"Authorization": f"Bearer {token_for()}"})
+    assert response.status_code == 200
+    assert response.json() == {"reportId": "db-report", "startupId": "startup-1"}
+    assert client.get("/api/reports/report-abc/location").status_code == 401
+
+
 def test_saved_report_requires_authentication():
     assert client.get("/api/reports/report-abc").status_code == 401
 
