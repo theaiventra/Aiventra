@@ -472,6 +472,32 @@ async def get_memory(startup_id: str, who: Principal = Depends(require_user)):
     return await memory.recall(who, startup_id)
 
 
+@app.get("/api/reports/{report_id}")
+async def get_saved_report(report_id: str, who: Principal = Depends(require_user)):
+    """Recover the original generated report ID from the caller's account."""
+    if not db.configured():
+        raise HTTPException(503, "Saving is not configured on this server.")
+    if not report_id or len(report_id) > 128:
+        raise HTTPException(404, "Report not found.")
+    try:
+        rows = await db.select("reports", who.token, {
+            "user_id": f"eq.{who.user_id}", "body->>id": f"eq.{report_id}",
+            "select": "body,user_id", "order": "created_at.desc", "limit": "1",
+        })
+    except Exception as e:
+        log.warning("saved report retrieval failed")
+        raise HTTPException(502, "Could not retrieve your saved report. Try again.") from e
+    if not rows or rows[0].get("user_id") != who.user_id or not isinstance(rows[0].get("body"), dict):
+        raise HTTPException(404, "Report not found.")
+    body = rows[0]["body"]
+    if body.get("id") != report_id:
+        raise HTTPException(404, "Report not found.")
+    from . import report_integrity
+    if report_integrity.status(body) == "invalid":
+        raise HTTPException(409, "This report failed its integrity check.")
+    return body
+
+
 class SaveRunRequest(BaseModel):
     """One completed run, saved in a single call.
 

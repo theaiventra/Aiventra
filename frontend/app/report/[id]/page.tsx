@@ -6,24 +6,43 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { HelpPanel } from "@/components/Term";
 import { ReportBody } from "@/components/report/ReportBody";
 import { Button, Logo } from "@/components/ui";
-import { loadReport, loadSession } from "@/lib/api";
+import { ApiError, loadReport, loadSession, memoryApi } from "@/lib/api";
+import { authEnabled, currentSession } from "@/lib/supabase";
 import { FULL_REPORT } from "@/lib/report-mock";
 import type { FullReport } from "@/lib/report-types";
 
 export default function Report({ params }: { params: { id: string } }) {
   const isSample = params.id === FULL_REPORT.id;
-  const [resolved, setResolved] = useState<{ id: string; report: FullReport | null } | null>(null);
+  const [resolved, setResolved] = useState<{ id: string; report: FullReport | null; error?: string } | null>(null);
   const report = isSample ? FULL_REPORT : resolved?.id === params.id ? resolved.report : null;
   const loading = !isSample && resolved?.id !== params.id;
 
   useEffect(() => {
     if (isSample) return;
-    const s = loadSession()?.report as FullReport | undefined;
-    const real = s?.id === params.id ? s : (loadReport(params.id) as FullReport | null);
-    setResolved({
-      id: params.id,
-      report: real?.id === params.id && real.scores?.length ? real : null,
-    });
+    let cancelled = false;
+    const id = params.id;
+    const valid = (value: unknown): value is FullReport => {
+      if (!value || typeof value !== "object") return false;
+      const r = value as FullReport;
+      return r.id === id && Array.isArray(r.scores) && r.scores.length > 0 &&
+        r.scores.every(s => typeof s.reason === "string") && !!r.profile;
+    };
+    const s = loadSession()?.report;
+    const real = s?.id === id ? s : loadReport(id);
+    if (valid(real)) {
+      setResolved({ id, report: real });
+      return;
+    }
+    void (async () => {
+      try {
+        const remote = authEnabled && await currentSession() ? await memoryApi.report(id) : null;
+        if (!cancelled) setResolved({ id, report: valid(remote) ? remote : null });
+      } catch (error) {
+        if (!cancelled) setResolved({ id, report: null,
+          error: error instanceof ApiError && error.status === 404 ? undefined : "The saved report could not be retrieved. Please retry." });
+      }
+    })();
+    return () => { cancelled = true; };
   }, [params.id, isSample]);
 
   return (
@@ -53,9 +72,12 @@ export default function Report({ params }: { params: { id: string } }) {
           {!loading && (
             <>
               <p className="measure mt-4 text-sm text-ink-600 dark:text-ink-300">
-                This report could not be found in this browser. Return to your analyses or start a new assessment.
+                {resolved?.error ?? "This report was not found in this browser or account. Sign in to recover saved reports, or return to your analyses."}
               </p>
-              <Link href="/dashboard" className="mt-6 inline-block"><Button>My analyses</Button></Link>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Link href="/dashboard"><Button>My analyses</Button></Link>
+                {resolved?.error && <Button variant="secondary" onClick={() => window.location.reload()}>Retry</Button>}
+              </div>
             </>
           )}
         </main>

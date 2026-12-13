@@ -377,3 +377,28 @@ def test_requirements_install_the_crypto_backend():
 def test_health_says_whether_sign_ins_can_be_checked():
     body = client.get("/health").json()
     assert set(body["auth"]) == {"supabase", "es256", "hs256"}
+
+
+def test_saved_report_recovery_uses_owner_filter(configured, monkeypatch):
+    body = {"id": "report-abc", "overall": 5}
+    async def fake_select(table, token, params):
+        assert table == "reports"
+        assert params["user_id"] == "eq.user-1"
+        assert params["body->>id"] == "eq.report-abc"
+        assert token == token_for()
+        return [{"user_id": "user-1", "body": body}]
+    monkeypatch.setattr(db, "select", fake_select)
+    response = client.get("/api/reports/report-abc", headers={"Authorization": f"Bearer {token_for()}"})
+    assert response.status_code == 200
+    assert response.json() == body
+
+
+def test_saved_report_requires_authentication():
+    assert client.get("/api/reports/report-abc").status_code == 401
+
+
+def test_saved_report_other_owner(configured, monkeypatch):
+    async def fake_select(*args, **kwargs):
+        return [{"user_id": "another-user", "body": {"id": "report-abc"}}]
+    monkeypatch.setattr(db, "select", fake_select)
+    assert client.get("/api/reports/report-abc", headers={"Authorization": f"Bearer {token_for()}"}).status_code == 404

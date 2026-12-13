@@ -323,6 +323,7 @@ export const memoryApi = {
   me: () => getJson<{ userId: string; email: string; storage: boolean }>("/api/me"),
   startups: () => getJson<{ startups: SavedStartup[] }>("/api/startups"),
   recall: (startupId: string) => getJson<Memory>(`/api/memory/${startupId}`),
+  report: (id: string) => getJson<Report | QuickReport>(`/api/reports/${encodeURIComponent(id)}`),
 
   /** One call at the end of a run. A half-written run is worse than none. */
   saveRun: (body: {

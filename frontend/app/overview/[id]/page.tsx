@@ -8,23 +8,42 @@ import { Dial } from "@/components/report/charts";
 import {
   AiLabel, Button, Chip, Divider, Label, Logo, Skeleton, TONE, cn, toneForScore,
 } from "@/components/ui";
-import { loadSession } from "@/lib/api";
+import { ApiError, loadSession, memoryApi } from "@/lib/api";
+import { authEnabled, currentSession } from "@/lib/supabase";
 import type { QuickReport } from "@/lib/report-types";
 
 const STAGE = { idea: "Just an idea", mvp: "Something built", revenue: "People paying" } as const;
 
 export default function Overview({ params }: { params: { id: string } }) {
-  const [report, setReport] = useState<QuickReport | null>(null);
-  const [missing, setMissing] = useState(false);
+  const [resolved, setResolved] = useState<{ id: string; report: QuickReport | null; error?: string } | null>(null);
+  const report = resolved?.id === params.id ? resolved.report : null;
+  const missing = resolved?.id === params.id && !report;
 
   useEffect(() => {
+    let cancelled = false;
+    const id = params.id;
+    const valid = (value: unknown): value is QuickReport => {
+      if (!value || typeof value !== "object") return false;
+      const r = value as QuickReport;
+      return r.id === id && r.kind === "quick" && !!r.profile && Array.isArray(r.scores);
+    };
     const s = loadSession().quick;
-    if (s?.id === params.id) { setReport(s); return; }
+    if (valid(s)) { setResolved({ id, report: s }); return; }
     try {
-      const raw = localStorage.getItem(`aiventra:quick:${params.id}`);
-      if (raw) { setReport(JSON.parse(raw) as QuickReport); return; }
+      const raw = localStorage.getItem(`aiventra:quick:${id}`);
+      const saved = raw ? JSON.parse(raw) : null;
+      if (valid(saved)) { setResolved({ id, report: saved }); return; }
     } catch { /* storage unavailable */ }
-    setMissing(true);
+    void (async () => {
+      try {
+        const remote = authEnabled && await currentSession() ? await memoryApi.report(id) : null;
+        if (!cancelled) setResolved({ id, report: valid(remote) ? remote : null });
+      } catch (error) {
+        if (!cancelled) setResolved({ id, report: null,
+          error: error instanceof ApiError && error.status === 404 ? undefined : "The saved overview could not be retrieved. Please retry." });
+      }
+    })();
+    return () => { cancelled = true; };
   }, [params.id]);
 
   if (missing) {
@@ -32,7 +51,7 @@ export default function Overview({ params }: { params: { id: string } }) {
       <div className="mx-auto max-w-[560px] px-6 py-24 text-center">
         <p className="text-h3 text-ink-900 dark:text-ink-100">Overview not found</p>
         <p className="mt-2 text-sm text-ink-600 dark:text-ink-400">
-          Reports live in this browser until accounts arrive.
+          {resolved?.error ?? "This overview was not found in this browser or account. Sign in to recover saved reports."}
         </p>
         <Link href="/onboarding" className="mt-5 inline-block"><Button>Start an analysis</Button></Link>
       </div>
