@@ -295,10 +295,9 @@ export function ReportBody({
 
             <footer className="border-t border-ink-200 pt-6 text-xs text-ink-400 dark:border-ink-800 dark:text-ink-600">
               Generated {report.createdAt}.{" "}
-              {founder
-                ? "Every claim is drawn from your own interview answers."
-                : "Written by Aiventra from the founder's interview answers; the founder cannot edit it."}{" "}
-              Figures the founder never stated are removed before the report is produced.
+              AI-generated assessment based on founder-reported information and available research.
+              Conclusions are analytical opinions, not independently audited facts or guarantees of investment.
+              Verify material claims before relying on this report.
             </footer>
           </main>
         </div>

@@ -387,15 +387,15 @@ function ListingEditor({ startup, founder, onSaved }: {
             <p className="mt-3 text-sm leading-relaxed text-ink-600 dark:text-ink-400">
               Publishing puts your card, your founder profile, this startup profile and your full
               report from {shortDate(report.createdAt)} on Aiventra&rsquo;s investor page. Anyone can
-              open that page; no account is needed. When you run a new analysis, it shows the newest
-              one. Investors can ask you for an intro; you choose whether to reply.
+              open that page; no account is needed. A new analysis stays private until you explicitly
+              publish it here. Investors can ask you for an intro; you choose whether to reply.
             </p>
           )}
           {err && <div className="mt-4"><ErrorState body={err} /></div>}
           <div className="mt-5 flex flex-wrap items-center gap-3">
             {live ? (
               <>
-                <Button loading={busy} onClick={() => save(true)}>Save changes</Button>
+                <Button loading={busy} onClick={() => save(true)}>Publish latest report and changes</Button>
                 <Button variant="secondary" disabled={busy} onClick={() => save(false)}>Unpublish</Button>
               </>
             ) : (

@@ -511,13 +511,8 @@ async def save_run(req: SaveRunRequest, who: Principal = Depends(require_user)):
         if req.report is not None:
             report_id = await memory.save_report(
                 who, startup["id"], session_id, req.report, "full")
-            if report_id:
-                # Investors see the newest full report, not the one from the
-                # day the startup was first published.
-                try:
-                    await marketplace.point_listing_at(who, startup["id"], report_id)
-                except Exception:
-                    log.warning("could not move the listing to the new report")
+            # A saved analysis remains private until the founder explicitly
+            # publishes that version through the listing workflow.
         elif req.quick is not None:
             report_id = await memory.save_report(
                 who, startup["id"], session_id, req.quick, "quick")

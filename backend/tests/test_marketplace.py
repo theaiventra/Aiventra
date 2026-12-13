@@ -222,8 +222,8 @@ def test_a_bare_domain_becomes_a_link(fake):
     assert r.json()["linkedinUrl"] == "https://linkedin.com/in/ojus"
 
 
-def test_a_rerun_moves_the_listing_to_the_new_report(fake, monkeypatch):
-    """Investors see the newest report, not the one from the day of publishing."""
+def test_a_rerun_keeps_the_published_version_until_explicit_publish(fake, monkeypatch):
+    """Saving a new private analysis must not publish it automatically."""
     import asyncio
     from app import main, memory
     from app.auth import Principal
@@ -244,7 +244,7 @@ def test_a_rerun_moves_the_listing_to_the_new_report(fake, monkeypatch):
     who = Principal(FOUNDER, "a@x.com", "tok")
     out = asyncio.run(main.save_run(req, who))
     assert out["reportId"] == NEW
-    assert fake.rows("startup_listings")[0]["report_id"] == NEW
+    assert fake.rows("startup_listings")[0]["report_id"] == REPORT
 
 
 # ---------- investor side: open to everyone ----------
