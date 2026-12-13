@@ -77,3 +77,7 @@ def test_survey_count_does_not_validate_customer_count():
 
 def test_supported_small_customer_count_is_preserved():
     assert unsupported_numbers("There are 3 paying customers.", "We have 3 paying customers.") == set()
+
+
+def test_total_customers_do_not_establish_paying_customers():
+    assert unsupported_numbers("There are 3 paying customers.", "We have 3 customers.") == {"3"}

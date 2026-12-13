@@ -13,8 +13,10 @@ _NUM = re.compile(r"\d[\d,]*\.?\d*")
 # Explicit business-metric assertions are not ordinals. Require a matching
 # metric and number in the founder's text, even for small values.
 _METRICS = {
-    "customers": r"(?:paying\s+)?(?:customers?|clients?)",
-    "users": r"(?:active\s+)?users?",
+    "customers": r"(?:customers?|clients?)",
+    "paying_customers": r"paying\s+(?:customers?|clients?)",
+    "users": r"users?",
+    "active_users": r"active\s+users?",
     "revenue": r"(?:revenue|turnover|arr|mrr)",
     "waitlist": r"waitlist(?:\s+signups?)?",
     "survey": r"survey\s+responses?",
@@ -26,10 +28,12 @@ def _metric_numbers(text: str) -> dict[str, set[str]]:
     text = normalise(text)
     result: dict[str, set[str]] = {}
     for key, metric in _METRICS.items():
-        before = _NUMBER + r"\s*(?:in\s+)?(?:paying\s+|active\s+)?" + metric + r"\b"
+        before = _NUMBER + r"\s*(?:in\s+)?" + metric + r"\b"
         after = r"\b" + metric + r"\s*(?:is|was|were|of|hit|has|reached|:)?\s*(?:[$₹€£]\s*)?" + _NUMBER
         result[key] = {n.replace(",", "") for pattern in (before, after)
                        for n in re.findall(pattern, text)}
+    result["waitlist"].update(n.replace(",", "") for n in re.findall(
+        _NUMBER + r"\s+(?:people|users|signups)\s+(?:on|in)\s+(?:the\s+)?waitlist\b", text))
     return result
 
 
