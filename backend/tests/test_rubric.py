@@ -131,3 +131,26 @@ def test_invalid_band_never_overrides_valid_score(band):
     result = _score_for("problem", "Problem", {"score": 4, "band": band}, noop)
     assert result.score == 4
     assert result.band == "3-4"
+
+
+def test_one_unusable_scoring_reply_is_retried_before_giving_up(monkeypatch):
+    """A single malformed reply must not cost the founder the whole report."""
+    import asyncio
+    from app import analyst
+    from app.models import StartupProfile, Turn
+
+    calls = {"n": 0}
+
+    async def flaky(prompt, **k):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return {}
+        return {"scores": [{"key": k_, "score": 6, "note": "Some evidence was given."}
+                           for k_, _ in analyst.QUICK_CATEGORIES]}
+
+    monkeypatch.setattr(analyst, "complete_json", flaky)
+    profile = StartupProfile(name="Test", oneLiner="A test product")
+    out = asyncio.run(analyst.build_quick_report(
+        profile, [Turn(area="problem_evidence", question="q", answer="We spoke to students.")]))
+    assert calls["n"] == 2
+    assert out.overall == 6

@@ -376,6 +376,13 @@ async def build_report(profile: StartupProfile, transcript: list[Turn],
             _live(profile, transcript),
             _screening(profile, transcript),
         )
+    # One malformed scoring reply must not cost the founder the whole report:
+    # ask once more before giving up. Scores are never invented.
+    try:
+        _score_rows(scores_d, CATEGORIES)
+    except ScoreUnavailable:
+        log.warning("scoring reply unusable; retrying once")
+        scores_d = await _scores(ctx)
     # Kept so the existing field reads below do not all have to change.
     cmg_d = {**comp_d, **mg_d}
 
@@ -622,11 +629,19 @@ Return JSON:
   "riskWhy": "<2 sentences>",
   "nextStep": "<the single most valuable thing to do next, 1-2 sentences, concrete and cheap>"}}"""
 
-    try:
-        data = await complete_json(prompt, system=QUICK_SYSTEM, max_tokens=1600, temperature=0.3) or {}
-    except Exception as e:
-        log.warning("quick report call failed: %s", e)
-        data = {}
+    data: dict = {}
+    for attempt in range(2):  # one retry; scores are never invented
+        try:
+            data = await complete_json(prompt, system=QUICK_SYSTEM, max_tokens=1600, temperature=0.3) or {}
+        except Exception as e:
+            log.warning("quick report call failed: %s", e)
+            data = {}
+        try:
+            _score_rows(data, QUICK_CATEGORIES)
+            break
+        except ScoreUnavailable:
+            if attempt == 0:
+                log.warning("quick scoring reply unusable; retrying once")
 
     said = transcript_text(transcript)
     c = lambda x: strip_unsupported_claims(str(x or ""), said)
