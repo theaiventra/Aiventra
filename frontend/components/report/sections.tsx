@@ -635,7 +635,7 @@ export function Competition({
                     : <Info size={13} className="mt-0.5 shrink-0 text-amber-600" />}
         <span>
           {researched
-            ? <>Names marked <strong className="font-medium">Checked</strong> were found on the web and link to
+            ? <>Names marked <strong className="font-medium">Sources linked</strong> were found on the web and link to
                the page they came from. Names without it come from the model&apos;s general knowledge, so verify
                those yourself before quoting them.</>
             : <>Web research is off, so this list comes from the model&apos;s general knowledge rather than pages
@@ -672,7 +672,7 @@ export function Competition({
                     {c.verified && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/10 px-2 py-0.5
                                        text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                        <CheckCircle2 size={10} /> Checked
+                        <CheckCircle2 size={10} /> Sources linked
                       </span>
                     )}
                   </div>

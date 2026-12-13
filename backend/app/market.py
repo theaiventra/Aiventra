@@ -33,7 +33,7 @@ from .models import (
     AreaState, MarketFinding, MarketIntelligence, ProbeArea, Source, StartupProfile, Turn,
 )
 from .model_client import complete_json
-from .research import as_context, has_search, search_many
+from .research import as_context, cited_results, excerpt_contains, has_search, search_many
 
 log = logging.getLogger("aiventra.market")
 
@@ -142,15 +142,7 @@ Return JSON:
 
 
 def _cited(citations, results) -> list[Source]:
-    out: list[Source] = []
-    for c in citations or []:
-        try:
-            i = int(c) - 1
-        except (TypeError, ValueError):
-            continue
-        if 0 <= i < len(results):
-            out.append(Source(title=results[i].title[:140], url=results[i].url))
-    return out
+    return [Source(title=r.title[:140], url=r.url) for r in cited_results(citations, results)]
 
 
 _VERDICTS = ("aligned", "founder_too_small", "founder_too_large",
@@ -189,7 +181,7 @@ async def build(profile: StartupProfile, transcript: list[Turn],
             claim=str(f.get("claim", ""))[:400],
             # A figure is only ever shown when a fetched page backs it. This is
             # the number a selection panel attacks first.
-            figure=str(f.get("figure", ""))[:80] if srcs else "",
+            figure=str(f.get("figure", ""))[:80] if excerpt_contains(f.get("figure"), f.get("citations"), results) else "",
             period=str(f.get("period", ""))[:40],
             sources=srcs,
             verified=bool(srcs),

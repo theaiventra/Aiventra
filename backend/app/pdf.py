@@ -178,7 +178,7 @@ def build_html(report: Report) -> str:
     ordered = sorted(report.competitors, key=lambda c: _KIND_ORDER.get(c.type, 3))
     comp_rows = "".join(
         f'<tr><td><strong>{e(c.name)}</strong><br><span class="t">{_KIND[c.type]}'
-        + ("" if not c.verified else " &middot; checked")
+        + ("" if not c.verified else " &middot; sources linked")
         + f'</span></td><td>{e(c.whatItDoes or c.position)}</td>'
         + f'<td>{e(c.pricing) or "&mdash;"}</td><td>{e(c.weaknesses) or "&mdash;"}</td>'
         + f'<td>{e(c.differentiation or c.opportunity)}</td></tr>'
@@ -189,7 +189,7 @@ def build_html(report: Report) -> str:
                 + _sub("Where the competition is stronger", _ul(cp.weaknesses)))
     competition = ""
     if comp_rows:
-        note = ("Rows marked &ldquo;checked&rdquo; were found on the web and are listed under Sources. "
+        note = ("Rows marked &ldquo;sources linked&rdquo; were found on the web and are listed under Sources. "
                 "The rest come from the model's general knowledge &mdash; verify before quoting."
                 if ci.researched else
                 "Web research was off when this was generated. These names come from the model's "

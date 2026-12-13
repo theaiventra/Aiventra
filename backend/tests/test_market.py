@@ -65,7 +65,7 @@ def _stub(monkeypatch, results, extracted=EXTRACTED):
 # ---------- the rule that matters ----------
 
 def test_a_figure_without_a_source_is_dropped(monkeypatch):
-    _stub(monkeypatch, [FakeResult("AICTE report", "https://aicte.gov.in/report")])
+    _stub(monkeypatch, [FakeResult("AICTE report", "https://aicte.gov.in/report", "India produces 1.5 million graduates.")])
     out = run(market.build(PROFILE, [], []))
 
     sized = next(f for f in out.findings if f.label == "Size of the segment")

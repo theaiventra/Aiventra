@@ -30,7 +30,7 @@ from .models import (
     Source, StartupProfile, Turn,
 )
 from .model_client import complete_json
-from .research import as_context, has_search, search_many
+from .research import as_context, cited_results, excerpt_contains, has_search, search_many
 
 log = logging.getLogger("aiventra.competitors")
 
@@ -169,15 +169,7 @@ Return JSON:
 
 
 def _cited_sources(citations, results) -> list[Source]:
-    out = []
-    for c in citations or []:
-        try:
-            i = int(c) - 1
-        except (TypeError, ValueError):
-            continue
-        if 0 <= i < len(results):
-            out.append(Source(title=results[i].title[:140], url=results[i].url))
-    return out
+    return [Source(title=r.title[:140], url=r.url) for r in cited_results(citations, results)]
 
 
 _TYPES = ("direct", "indirect", "substitute")
@@ -223,7 +215,7 @@ async def build(profile: StartupProfile, transcript: list[Turn]) -> CompetitiveI
             whatItDoes=str(c.get("whatItDoes", ""))[:400],
             targetCustomer=str(c.get("targetCustomer", ""))[:200],
             # a price is only ever shown when a fetched page backs it
-            pricing=str(c.get("pricing", ""))[:160] if srcs else "",
+            pricing=str(c.get("pricing", ""))[:160] if excerpt_contains(c.get("pricing"), c.get("citations"), results) else "",
             valueProp=str(c.get("valueProp", ""))[:240],
             position=str(c.get("position", ""))[:120],
             strengths=str(c.get("strengths", ""))[:400],
@@ -249,7 +241,7 @@ async def build(profile: StartupProfile, transcript: list[Turn]) -> CompetitiveI
             gap=str(g.get("gap", ""))[:160],
             evidence=str(g.get("evidence", ""))[:400],
             opportunity=str(g.get("opportunity", ""))[:400],
-            confidence=_pick(g.get("confidence"), ("observed", "inferred"), "inferred"),
+            confidence="inferred",
         )
         for g in (gaps_d.get("gaps") or [])[:4]
         if isinstance(g, dict) and str(g.get("gap", "")).strip()

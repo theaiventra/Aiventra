@@ -201,7 +201,7 @@ def stub_models(monkeypatch):
     monkeypatch.setattr(competitors, "complete_json", fake_competitor_json)
 
     class _R:
-        def __init__(self, t, u): self.title, self.url, self.snippet = t, u, ""
+        def __init__(self, t, u): self.title, self.url, self.snippet = t, u, "$8/mo. 1.5 million graduates. ToothCo raised $12M in March 2026."
 
     async def fake_search_many(queries, n=5):
         return [_R("Yoodli pricing", "https://yoodli.ai/pricing")]

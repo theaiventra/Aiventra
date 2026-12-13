@@ -64,7 +64,7 @@ def _stub_search(monkeypatch, results):
 
 def test_a_competitor_with_no_source_is_marked_unverified(monkeypatch):
     _stub_model(monkeypatch)
-    _stub_search(monkeypatch, [FakeResult("Yoodli pricing", "https://yoodli.ai/pricing")])
+    _stub_search(monkeypatch, [FakeResult("Yoodli pricing", "https://yoodli.ai/pricing", "Plans from $8/mo.")])
     out = run(competitors.build(PROFILE, TRANSCRIPT))
 
     cited = next(c for c in out.competitors if c.name == "Yoodli")
@@ -79,7 +79,7 @@ def test_a_competitor_with_no_source_is_marked_unverified(monkeypatch):
 def test_pricing_is_dropped_when_no_page_backs_it(monkeypatch):
     """A wrong price quoted at a founder in a meeting is the worst failure here."""
     _stub_model(monkeypatch)
-    _stub_search(monkeypatch, [FakeResult("Yoodli pricing", "https://yoodli.ai/pricing")])
+    _stub_search(monkeypatch, [FakeResult("Yoodli pricing", "https://yoodli.ai/pricing", "Plans from $8/mo.")])
     out = run(competitors.build(PROFILE, TRANSCRIPT))
 
     assert next(c for c in out.competitors if c.name == "Yoodli").pricing == "$8/mo"
@@ -115,7 +115,7 @@ def test_gaps_and_differentiation_come_through(monkeypatch):
     _stub_search(monkeypatch, [FakeResult("Yoodli", "https://yoodli.ai")])
     out = run(competitors.build(PROFILE, TRANSCRIPT))
 
-    assert out.gaps[0].confidence == "observed"
+    assert out.gaps[0].confidence == "inferred"
     assert out.differentiation[0].area == "Pricing"
     assert out.positioning == "The one that argues back."
     assert out.doNotCopy == ["Gated signup"]
@@ -161,3 +161,17 @@ def test_empty_search_provider_falls_through(monkeypatch):
     monkeypatch.setattr(research, "get_settings", lambda: SimpleNamespace(search_chain=["empty", "found"]))
     monkeypatch.setattr(research, "_PROVIDERS", {"empty": empty, "found": found})
     assert run(research.search("test"))[0].url == "https://example.com"
+
+
+def test_a_link_without_a_price_excerpt_does_not_validate_price(monkeypatch):
+    _stub_model(monkeypatch)
+    _stub_search(monkeypatch, [FakeResult("Yoodli features", "https://yoodli.ai", "Roleplay practice.")])
+    out = run(competitors.build(PROFILE, TRANSCRIPT))
+    assert next(c for c in out.competitors if c.name == "Yoodli").pricing == ""
+
+
+def test_citations_cannot_reference_unshown_search_results():
+    results = [FakeResult(str(i), f"https://example.com/{i}", "Price $8/mo.") for i in range(20)]
+    assert not research.cited_results([19, True, 1.5, 0], results)
+    assert research.excerpt_contains("$8/mo", [1], results)
+    assert not research.excerpt_contains("$80/mo", [1], results)

@@ -9,6 +9,7 @@ honestly rather than filling the gap from memory.
 """
 import asyncio
 import logging
+import re
 from typing import Optional
 
 import httpx
@@ -143,6 +144,41 @@ async def search_many(queries: list[str], n: int = 5) -> list[SearchResult]:
             seen.add(key)
             out.append(r)
     return out
+
+
+def cited_results(citations, results):
+    """Only accept indices from the search excerpts actually shown to the model."""
+    if not isinstance(citations, list):
+        return []
+    seen = set()
+    selected = []
+    for value in citations:
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, int):
+            i = value - 1
+        elif isinstance(value, str) and value.isdigit():
+            i = int(value) - 1
+        else:
+            continue
+        if 0 <= i < min(18, len(results)) and i not in seen:
+            r = results[i]
+            if not r.url.lower().startswith(("https://", "http://")):
+                continue
+            seen.add(i)
+            selected.append(r)
+    return selected
+
+
+def excerpt_contains(value, citations, results) -> bool:
+    """Conservative literal support for prices, dates and market figures.
+    A link alone is not proof that the excerpt contains a claimed value."""
+    value = " ".join(str(value or "").lower().split())
+    if not value:
+        return False
+    pattern = r"(?<!\w)" + re.escape(value) + r"(?!\w)"
+    return any(re.search(pattern, " ".join((r.title + " " + r.snippet[:400]).lower().split()))
+               for r in cited_results(citations, results))
 
 
 def as_context(results: list[SearchResult], limit: int = 18) -> str:

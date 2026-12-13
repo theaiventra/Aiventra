@@ -36,7 +36,7 @@ from datetime import datetime, timezone
 
 from .models import LiveIntelligence, MarketSignal, Source, StartupProfile, Turn
 from .model_client import complete_json
-from .research import as_context, has_search, search_many
+from .research import as_context, cited_results, excerpt_contains, has_search, search_many
 
 log = logging.getLogger("aiventra.signals")
 
@@ -125,15 +125,7 @@ Return JSON:
 
 
 def _cited(citations, results) -> list[Source]:
-    out: list[Source] = []
-    for c in citations or []:
-        try:
-            i = int(c) - 1
-        except (TypeError, ValueError):
-            continue
-        if 0 <= i < len(results):
-            out.append(Source(title=results[i].title[:140], url=results[i].url))
-    return out
+    return [Source(title=r.title[:140], url=r.url) for r in cited_results(citations, results)]
 
 
 def _pick(v, allowed, default):
@@ -189,8 +181,8 @@ async def build(profile: StartupProfile, transcript: list[Turn]) -> LiveIntellig
             kind=_pick(sg.get("kind"), KINDS, "other"),
             headline=str(sg.get("headline", ""))[:300],
             who=str(sg.get("who", ""))[:120],
-            amount=str(sg.get("amount", ""))[:80],
-            date=str(sg.get("date", ""))[:40],
+            amount=str(sg.get("amount", ""))[:80] if excerpt_contains(sg.get("amount"), sg.get("citations"), results) else "",
+            date=str(sg.get("date", ""))[:40] if excerpt_contains(sg.get("date"), sg.get("citations"), results) else "",
             soWhat=str(sg.get("soWhat", ""))[:300],
             sources=srcs,
         ))
