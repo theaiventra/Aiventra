@@ -43,6 +43,38 @@ try {
   await page.getByRole("heading", { name: "Report unavailable" }).waitFor();
   await page.goto(base + "/pitch/aiventra");
   await page.getByText("They will go after", { exact: true }).waitFor();
+  // A reload must not silently restart an unfinished interview.
+  const profile = { name: "Regression Startup", oneLiner: "A test product for engineering students.", industry: "Education", stage: "mvp", targetCustomer: "Engineering students", team: "", country: "" };
+  const draftKey = "aiventra:workspace:guest:aiventra:session";
+  const draft = {
+    profile, depth: "quick", startupId: "old-startup",
+    checklist: [{area: "problem_evidence", label: "Problem", verdict: "answered", probeCount: 0}],
+    transcript: [
+      {area: "problem_evidence", question: "What problem?", answer: "We interviewed three students.", verdict: "answered"},
+      {area: "customer_specificity", question: "Who are the first customers?"}
+    ]
+  };
+  await page.evaluate(({key, draft}) => localStorage.setItem(key, JSON.stringify(draft)), {key: draftKey, draft});
+  await page.goto(base + "/interview");
+  await page.getByText("We interviewed three students.", {exact: true}).waitFor();
+  await page.getByText("Who are the first customers?", {exact: true}).waitFor();
+  await page.goto(base + "/onboarding?rerun=1");
+  await page.waitForFunction(() => document.querySelector('input[placeholder="Type the name here"]')?.value === "Regression Startup");
+  await page.goto(base + "/onboarding");
+  assert.equal(await page.getByPlaceholder("Type the name here").inputValue(), "");
+  await page.getByRole("button", {name:"Fill with demo data"}).click();
+  // Intercept the next interview request: no live model provider is necessary.
+  await page.route("**/api/interview/start", route => route.fulfill({status:200, contentType:"application/json", body: JSON.stringify({
+    reply: {id:"fresh-q", role:"ai", text:"Fresh interview question", area:"problem_evidence"},
+    checklist:[{area:"problem_evidence",label:"Problem",verdict:null,probeCount:0}]
+  })}));
+  await page.getByRole("button", {name:"Start full interview"}).click();
+  await page.waitForURL("**/interview");
+  const fresh = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), draftKey);
+  assert.equal(fresh.startupId, undefined, "new startups must not inherit an old startup id");
+  assert.equal(fresh.report, undefined);
+  assert.equal(fresh.quick, undefined);
+  assert.equal(fresh.interviewState, undefined);
   const mobile = await browser.newContext({ colorScheme: "dark", reducedMotion: "reduce", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const mp = await mobile.newPage();
   mp.on("pageerror", error => errors.push(error.message));
