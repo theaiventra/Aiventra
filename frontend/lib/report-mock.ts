@@ -4,15 +4,15 @@ export const FULL_REPORT: FullReport = {
   id: "aiventra",
   founder: "Ojus Gupta",
   createdAt: "16 August 2026",
-  overall: 5.2,
+  overall: 5.3,
   headline:
-    "A well-built product attacking a real but infrequent problem, held back by the absence of any customer evidence and a free substitute that most founders already consider good enough.",
+    "A working product with an unvalidated customer problem, uncertain demand frequency and strong free alternatives. Its differentiation and commercial viability need direct testing.",
   profile: {
     name: "Aiventra",
     oneLiner:
       "An AI startup consultant that interviews founders, refuses vague answers, and produces an investor-readiness report grounded in what they actually said.",
     industry: "B2B SaaS · AI",
-    stage: "idea",
+    stage: "mvp",
     targetCustomer: "Pre-seed founders preparing to raise",
     team: "Solo technical founder",
     country: "India",
@@ -22,9 +22,9 @@ export const FULL_REPORT: FullReport = {
     strengths: [
       "Execution risk is unusually low — a full-stack AI product has already been shipped, deployed and operated solo.",
       "The differentiator is specific and cheap to test: an interviewer that refuses to accept a vague answer.",
-      "Anti-fabrication architecture means every claim in the report quotes the founder verbatim.",
+      "Interview-linked evidence and numerical checks provide a starting point for more rigorous assessments.",
       "Direct, warm access to the target user through V-NEST, E-Cell and campus hackathon teams.",
-      "The interviewer cannot drift into agreeing with the founder, because the code decides when to push and the model only judges the answer.",
+      "Deterministic interview control reduces premature progression, but the model evaluator still requires validation.",
     ],
     weaknesses: [
       "Zero customer evidence. No founder interviews have been completed.",
@@ -35,7 +35,7 @@ export const FULL_REPORT: FullReport = {
     ],
     risks: [
       "A founder who cannot tell this apart from a well-prompted ChatGPT session has no reason to pay at any price.",
-      "Subscription pricing is aimed at a need that surfaces for two weeks every 12–18 months.",
+      "Subscription pricing may be a poor fit if demand is episodic; measure usage frequency.",
       "Accelerators and incubators already own founder preparation, and could build this themselves or block access to founders.",
       "The stated moat is an investor database that does not exist and carries legal exposure if built.",
     ],
@@ -102,7 +102,7 @@ export const FULL_REPORT: FullReport = {
       key: "readiness", label: "Investment readiness", score: 4.8, confidence: "high",
       reason: "Not fundable today. The gap is evidence, not engineering.",
       detail:
-        "No investor at any stage will fund a product with zero user conversations when the core competitive claim is untested and cheap to test. The good news is the distance to a fundable position is short: five sessions and an honest comparison would move this several points.",
+        "Many investors will challenge a product with no external customer validation and an untested competitive claim. The good news is the distance to a fundable position is short: five sessions and an honest comparison would move this several points.",
       evidence: "0 users, 0 revenue, 0 letters of intent",
     },
   ],
@@ -142,7 +142,7 @@ export const FULL_REPORT: FullReport = {
     { key: "growth", label: "Market growth", tone: "good", metric: "Expanding", headline: "Both founder tooling and AI advisory are growing quickly.",
       body: "The tailwind is real. It also guarantees well-funded competition, and it means any gap you identify today should be assumed to close within a year unless something structural protects it." },
     { key: "audience", label: "Target segment", tone: "caution", metric: "Pre-seed founders", headline: "The most motivated and least solvent segment in the market.",
-      body: "Pre-revenue by definition. High enthusiasm, near-zero budget, and a strong culture of using free tools. Accelerators and universities hold the actual budget for founder development." },
+      body: "Pre-seed founders may be pre-revenue or already generating revenue. Their willingness to pay and the procurement budgets of institutions remain unvalidated." },
     { key: "trends", label: "Trends", tone: "caution", metric: "Commoditising", headline: "General models absorb thin wrappers faster each year.",
       body: "Anything a frontier model can do with a better prompt is not a durable position. The defensible surface is proprietary data, workflow lock-in, real-world action or distribution." },
     { key: "opportunity", label: "Opportunities", tone: "good", metric: "B2B2C via accelerators", headline: "The natural owner could be the channel instead of the competitor.",
@@ -211,7 +211,7 @@ export const FULL_REPORT: FullReport = {
         confidence: "observed" },
       { gap: "Nobody is selling to the institution that runs the panel",
         evidence: "Every product found sells direct to the founder.",
-        opportunity: "1,131 incubators and 7,400 Institute Innovation Councils have budgets and recurring cohorts.",
+        opportunity: "Investigate current official incubator and innovation-council counts, and validate which institutions have relevant purchasing authority.",
         confidence: "inferred" },
     ],
     differentiation: [
@@ -232,7 +232,7 @@ export const FULL_REPORT: FullReport = {
         howToDoIt: "Already built. Say it on the landing page — it is the strongest claim here.",
         difficulty: "low", impact: "medium" },
     ],
-    positioning: "The only one that refuses to accept your first answer.",
+    positioning: "Structured investor questioning that challenges unsupported answers.",
     doNotCopy: [
       "Deck generation. It is crowded, and it produces artefacts instead of finding the hole.",
       "Delivery scoring. Yoodli is better at it and it is not the thing that gets founders rejected.",
@@ -262,7 +262,7 @@ export const FULL_REPORT: FullReport = {
     revenue: "Founder subscription today, with an incubator licence planned later. Neither has been tested with a paying customer.",
     pricing: "No price has been put in front of anyone. The first pricing conversation should happen in the next five sessions, phrased as 'if this saved one failed meeting, what would that be worth?' rather than 'would you pay?'.",
     margins: "Unmeasured, and this matters more than it looks. A full interview runs roughly forty model calls including per-answer evaluation, plus a multi-call report generation. Measure cost per completed session before setting any price.",
-    scalability: "Technically excellent — stateless, no per-user infrastructure, marginal cost is model spend only. Commercially unproven.",
+    scalability: "Technically excellent — stateless, no per-user infrastructure, marginal costs include model usage, hosting, search, storage and support. Commercially unproven.",
     recurring: "Structurally weak. The need spikes during a raise and vanishes for 12–18 months. Subscription against an episodic need is churn by design.",
     risks: [
       "Subscription revenue assumed against a non-recurring need.",
@@ -333,7 +333,7 @@ export const FULL_REPORT: FullReport = {
       description: "The entire differentiation rests on one function classifying answers well enough to push back convincingly.",
       whyItMatters: "If it is soft, the product is a chatbot with a slower interface. If it is too aggressive, founders quit mid-interview and it reads as broken.",
       mitigation: "Calibrate against twenty pre-judged answers before any further UI work. Require at least 17 of 20 agreement." },
-    { id: "r8", title: "Data privacy in the free tier", severity: "low", category: "technical",
+    { id: "r8", title: "Data privacy in the free tier", severity: "high", category: "technical",
       description: "Free-tier model providers may use submitted content for product improvement, and browser speech recognition transmits audio to a third party.",
       whyItMatters: "Founders will paste confidential traction, revenue and strategy. Discovering this after the fact would destroy trust with exactly the people whose trust matters most.",
       mitigation: "State it in one sentence before every session, and move to paid tiers before any non-friendly user." },
@@ -391,7 +391,7 @@ export const FULL_REPORT: FullReport = {
     ],
     milestones: [
       { title: "Five concierge sessions completed", timeframe: "2 weeks", body: "Run manually, no product required. At least three founders able to name something it pushed them on that ChatGPT let them skip." },
-      { title: "Blind comparison against the free alternative", timeframe: "2 weeks", body: "Two founders use both, pick the more useful one and say why. This single result governs whether the company exists." },
+      { title: "Blind comparison against the free alternative", timeframe: "2 weeks", body: "Begin with a small matched comparison, then expand the sample using a predefined rubric and neutral questions." },
       { title: "Twenty completed interviews from strangers", timeframe: "6 weeks", body: "People who are not friends, not classmates, and not prompted. Plus a stated returning-user rate." },
       { title: "One paying customer or one accelerator pilot", timeframe: "10 weeks", body: "Any amount of money, or a signed cohort pilot. Converts the entire thesis from argument to evidence." },
     ],
@@ -462,6 +462,31 @@ export const FULL_REPORT: FullReport = {
       goodAnswer: "Customer sessions and the comparison test, with nothing spent on features until both are done." },
   ],
 
+  plan: {
+    oneThing: "Run a fair comparison against general AI assistants, using the same founder information and a predefined evaluation rubric.",
+    thisWeek: [
+      { rank: 1, action: "Run the matched comparison", why: "The differentiation has not been demonstrated.", timeEstimate: "2 hours", doneWhen: "Record outputs, comparable questions and a neutral evaluation." },
+      { rank: 2, action: "Recruit five external founders", why: "There is no external customer evidence in this historical assessment.", timeEstimate: "An afternoon", doneWhen: "Schedule five sessions with explicit consent." },
+      { rank: 3, action: "Review privacy controls and instrument session costs before testing", why: "Confidentiality and unit economics are unresolved.", timeEstimate: "Several evenings", doneWhen: "Document retention and access controls and measure a completed session." },
+    ],
+    customerQuestions: [
+      { question: "What did you do to prepare for your last investor or selection-panel meeting?", whyAsk: "Understand the existing workflow.", whatWouldChangeYourMind: "Existing preparation already addresses the problem well." },
+      { question: "What questions caught you off guard, and how did you respond?", whyAsk: "Identify unmet preparation needs.", whatWouldChangeYourMind: "The difficulty was unrelated to business assessment." },
+      { question: "What tools or people did you pay for during preparation?", whyAsk: "Understand real spending behaviour.", whatWouldChangeYourMind: "There is no recurring or paid need for this type of preparation." },
+    ],
+    biggestRisk: { risk: "Unproven differentiation from existing tools", whyFatal: "Founders may already have a sufficient alternative.", killCondition: "Repeated controlled tests show no meaningful improvement, including after iteration.", cheapestTest: "Run a matched comparison and collect neutral feedback." },
+    pivots: [],
+    pivotNote: "A pivot is premature until demand, differentiation and pricing have been tested.",
+    milestones: [
+      { order: 1, milestone: "Complete an initial five founder sessions", whyInvestorsCare: "Early external evidence.", doneWhen: "Document outcomes and limitations." },
+      { order: 2, milestone: "Expand discovery to twenty independent founders by week six", whyInvestorsCare: "Broader evidence about customer needs.", doneWhen: "Record recruiting method and recurring patterns." },
+      { order: 3, milestone: "Test payment or institutional pilot by week ten", whyInvestorsCare: "An initial commercial signal.", doneWhen: "Obtain a paid conversion or a signed pilot commitment, or document why neither was achieved." },
+    ],
+    readyToRaise: "not_yet", readinessAssessed: true,
+    raiseNote: "The historical assessment lacks evidence of demand and competitive advantage; it does not determine whether an individual investor will fund the business.",
+    applyTo: [],
+  },
+
   roadmap: [
     { id: "m1", week: "Week 1", title: "Run the ChatGPT comparison", priority: "critical", impact: "high", difficulty: "low", owner: "Ojus",
       body: "One real startup, a full mock investor session in ChatGPT, done properly without sandbagging. Write down precisely what was missing. Two hours, and it governs whether the rest of this roadmap should happen." },
@@ -475,10 +500,10 @@ export const FULL_REPORT: FullReport = {
       body: "Per-report versus subscription versus accelerator licence, chosen from what the five founders actually said about frequency and willingness to pay. Instrument cost per session in parallel." },
     { id: "m6", week: "Week 6-8", title: "Approach one accelerator with evidence", priority: "medium", impact: "high", difficulty: "medium", owner: "Ojus",
       body: "V-NEST first. Arrive with five completed sessions and quotes, not with a proposal. Ask what they currently spend on founder preparation before pitching anything." },
-    { id: "m7", week: "Week 8-10", title: "Twenty interviews from strangers", priority: "medium", impact: "medium", difficulty: "high", owner: "Ojus + collaborator",
+    { id: "m7", week: "Week 3-6", title: "Twenty interviews from strangers", priority: "medium", impact: "medium", difficulty: "high", owner: "Ojus",
       body: "People who are not friends or classmates. This is the number that converts anecdote into signal, and the point at which a returning-user rate becomes meaningful." },
-    { id: "m8", week: "Week 10-12", title: "First paid pilot or an honest kill", priority: "high", impact: "high", difficulty: "high", owner: "Ojus",
-      body: "One paying customer or one accelerator cohort pilot. If neither is close by week twelve, write the decision-log entry, carry the architecture to a problem with more frequency, and treat the whole thing as cheaply bought information." },
+    { id: "m8", week: "Week 8-10", title: "Test a paid pilot and review results", priority: "high", impact: "high", difficulty: "high", owner: "Ojus",
+      body: "One paying customer or one accelerator cohort pilot. If neither is close by week ten, review recruitment, pricing and product evidence; iterate or pivot based on the results." },
   ],
 
   checklist: [

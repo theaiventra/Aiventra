@@ -119,7 +119,7 @@ export function ReportBody({
           {founder && !isSample && <VerifyPayments reportKey={reportKey} />}
           <div className="flex flex-wrap items-center gap-2">
             <Label>Investor readiness report</Label>
-            {isSample && <Chip tone="caution">Sample</Chip>}
+            {isSample && <Chip tone="caution">Historical sample · not current research</Chip>}
           </div>
 
           <div className="mt-5 flex flex-col gap-10 lg:flex-row lg:items-start lg:justify-between">
