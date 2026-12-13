@@ -60,21 +60,55 @@ try {
   await page.getByText("Who are the first customers?", {exact: true}).waitFor();
   await page.goto(base + "/onboarding?rerun=1");
   await page.waitForFunction(() => document.querySelector('input[placeholder="Type the name here"]')?.value === "Regression Startup");
+  await page.goto(base + "/settings");
+  await page.getByRole("combobox", {name:"Default interviewer"}).selectOption("angel");
+  await page.getByRole("switch", {name:"Prefer voice mode"}).click();
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('select[aria-label="Default interviewer"]')?.value === "angel");
+  assert.equal(await page.getByRole("switch", {name:"Prefer voice mode"}).getAttribute("aria-checked"), "false");
   await page.goto(base + "/onboarding");
   assert.equal(await page.getByPlaceholder("Type the name here").inputValue(), "");
   await page.getByRole("button", {name:"Fill with demo data"}).click();
   // Intercept the next interview request: no live model provider is necessary.
-  await page.route("**/api/interview/start", route => route.fulfill({status:200, contentType:"application/json", body: JSON.stringify({
-    reply: {id:"fresh-q", role:"ai", text:"Fresh interview question", area:"problem_evidence"},
-    checklist:[{area:"problem_evidence",label:"Problem",verdict:null,probeCount:0}]
-  })}));
+  let startRequests = 0;
+  await page.route("**/api/interview/start", route => {
+    startRequests++;
+    assert.equal(route.request().postDataJSON().archetype, "angel");
+    if (startRequests === 1) return route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({detail:"Temporary test outage"})});
+    return route.fulfill({status:200, contentType:"application/json", body: JSON.stringify({
+      reply: {id:"fresh-q", role:"ai", text:"Fresh interview question", area:"problem_evidence"},
+      checklist:[{area:"problem_evidence",label:"Problem",verdict:null,probeCount:0}]
+    })});
+  });
   await page.getByRole("button", {name:"Start full interview"}).click();
   await page.waitForURL("**/interview");
+  await page.getByText("Temporary test outage", {exact:true}).waitFor();
+  await page.getByRole("button", {name:/retry/i}).click();
+  await page.getByText("Fresh interview question", {exact:true}).waitFor();
+  assert.equal(startRequests, 2);
   const fresh = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), draftKey);
   assert.equal(fresh.startupId, undefined, "new startups must not inherit an old startup id");
   assert.equal(fresh.report, undefined);
   assert.equal(fresh.quick, undefined);
-  assert.equal(fresh.interviewState, undefined);
+  assert.equal(fresh.interviewState.messages[0].id, "fresh-q");
+  assert.equal(fresh.archetype, "angel");
+  assert.equal(fresh.voiceFirst, false);
+  let answerRequests = 0;
+  await page.route("**/api/interview/turn", route => {
+    answerRequests++;
+    const body = route.request().postDataJSON();
+    assert.equal(body.archetype, "angel");
+    assert.equal(body.answer, "Test answer");
+    if (answerRequests === 1) return route.fulfill({status:503, contentType:"application/json", body:JSON.stringify({detail:"Answer test outage"})});
+    return route.fulfill({status:200, contentType:"application/json", body:JSON.stringify({reply:{id:"next-q",role:"ai",text:"Next test question",area:"customer_specificity"},checklist:[{area:"problem_evidence",label:"Problem",verdict:"answered",probeCount:1}],done:false,canFinish:false,turnNumber:1})});
+  });
+  await page.getByRole("textbox", {name:"Your answer"}).fill("Test answer");
+  await page.getByRole("button", {name:"Send",exact:true}).click();
+  await page.getByText("Answer test outage",{exact:true}).waitFor();
+  assert.equal(await page.getByRole("textbox", {name:"Your answer"}).inputValue(), "Test answer");
+  await page.getByRole("button",{name:/retry/i}).click();
+  await page.getByText("Next test question",{exact:true}).waitFor();
+  assert.equal(answerRequests,2);
   const mobile = await browser.newContext({ colorScheme: "dark", reducedMotion: "reduce", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const mp = await mobile.newPage();
   mp.on("pageerror", error => errors.push(`${mp.url()}: ${error.message}`));
