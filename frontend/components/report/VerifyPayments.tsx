@@ -89,7 +89,10 @@ export function VerifyPayments({ reportKey }: { reportKey: string }) {
     setBusy(true);
     let sent: RevenueProof | null = null;
     try {
-      const startupId = await saveReportToAccount(reportKey);
+      // Linking the proof to a saved startup is a convenience. If the report
+      // cannot be saved or found right now, the proof still goes to the team.
+      let startupId: string | undefined;
+      try { startupId = await saveReportToAccount(reportKey); } catch { startupId = undefined; }
       sent = await sendProof(file, startupId ?? null);
       setProof(sent);
       rememberCheck(sent.id);
