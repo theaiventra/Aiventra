@@ -72,7 +72,7 @@ async def rate_limit(request: Request, call_next):
     now = time.monotonic()
     # Expire idle IP buckets globally. Otherwise one request per IP grows the
     # process for its entire lifetime, even after those requests have expired.
-    if now - _LAST_SWEEP >= _WINDOW or len(_HITS) >= _MAX_BUCKETS:
+    if _LAST_SWEEP == 0.0 or now - _LAST_SWEEP >= _WINDOW or len(_HITS) >= _MAX_BUCKETS:
         for key, bucket in list(_HITS.items()):
             if not bucket or now - bucket[-1] >= _WINDOW:
                 _HITS.pop(key, None)
