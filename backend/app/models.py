@@ -403,7 +403,7 @@ class CategoryScore(BaseModel):
     rather than a verdict."""
     key: str
     label: str
-    score: float
+    score: float = Field(ge=0, le=10, allow_inf_nan=False)
     reason: str = ""
     confidence: Confidence = "medium"
     detail: str = ""
@@ -806,7 +806,7 @@ class Report(BaseModel):
     profile: StartupProfile
     founder: str = ""
     createdAt: str
-    overall: float
+    overall: float = Field(ge=0, le=10, allow_inf_nan=False)
     headline: str = ""
     scores: list[CategoryScore] = []
     executive: ExecutiveSummary = ExecutiveSummary()
@@ -840,7 +840,7 @@ class ReportRequest(BaseModel):
 class QuickScore(BaseModel):
     key: str
     label: str
-    score: float
+    score: float = Field(ge=0, le=10, allow_inf_nan=False)
     note: str = ""
 
 
@@ -849,7 +849,7 @@ class QuickReport(BaseModel):
     profile: StartupProfile
     createdAt: str
     kind: Literal["quick"] = "quick"
-    overall: float
+    overall: float = Field(ge=0, le=10, allow_inf_nan=False)
     verdict: str = ""
     summary: str = ""
     scores: list[QuickScore] = []

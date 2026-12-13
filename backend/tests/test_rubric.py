@@ -10,7 +10,7 @@ What that has to buy, and what these tests pin:
 import pytest
 
 from app import rubric
-from app.analyst import CATEGORIES, _score_for
+from app.analyst import CATEGORIES, ScoreUnavailable, _score_for
 from app.models import ProbeArea
 
 
@@ -118,3 +118,16 @@ def test_the_framework_asks_about_everything_it_scores():
             continue  # derived from all the others, correctly
         assert key in feeds, f"'{key}' is scored but no area was mapped to it"
         assert feeds[key] in asked, f"'{key}' is scored but '{feeds[key]}' is never asked"
+
+
+@pytest.mark.parametrize("value", [None, float("nan"), float("inf"), -1, 11, True, "bad"])
+def test_invalid_numeric_scores_are_rejected(value):
+    with pytest.raises(ScoreUnavailable):
+        _score_for("problem", "Problem", {"score": value}, noop)
+
+
+@pytest.mark.parametrize("band", ["100-200", "9-2", "4-7"])
+def test_invalid_band_never_overrides_valid_score(band):
+    result = _score_for("problem", "Problem", {"score": 4, "band": band}, noop)
+    assert result.score == 4
+    assert result.band == "3-4"

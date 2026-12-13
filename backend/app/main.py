@@ -366,14 +366,20 @@ async def turn(req: TurnRequest):
 async def report(req: ReportRequest):
     if not req.transcript:
         raise HTTPException(422, "Cannot build a report from an empty transcript.")
-    return await analyst.build_report(req.profile, req.transcript, req.checklist)
+    try:
+        return await analyst.build_report(req.profile, req.transcript, req.checklist)
+    except analyst.ScoreUnavailable as e:
+        raise HTTPException(503, "Scoring is temporarily unavailable. Your interview is retained; retry the analysis.") from e
 
 
 @app.post("/api/report/quick", response_model=QuickReport, dependencies=CHOOSABLE)
 async def report_quick(req: ReportRequest):
     if not req.transcript:
         raise HTTPException(422, "Cannot build a report from an empty transcript.")
-    return await analyst.build_quick_report(req.profile, req.transcript)
+    try:
+        return await analyst.build_quick_report(req.profile, req.transcript)
+    except analyst.ScoreUnavailable as e:
+        raise HTTPException(503, "Scoring is temporarily unavailable. Your interview is retained; retry the analysis.") from e
 
 
 @app.post("/api/investor", dependencies=CHOOSABLE)

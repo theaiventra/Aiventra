@@ -88,7 +88,7 @@ def stub_models(monkeypatch):
                 "scores": [{"key": k_, "score": 4.5, "reason": "Thin evidence.",
                             "confidence": "high", "detail": "Nothing was established.",
                             "evidence": "0 interviews"} for k_ in
-                           ["problem", "market", "competition", "model", "gtm", "product", "team", "readiness"]],
+                           [k for k, _ in analyst.CATEGORIES]],
                 # Seven of each: the report keeps the top five (four critical risks).
                 "executive": {"strengths": [f"Strength {i}." for i in range(7)],
                               "weaknesses": [f"Weakness {i}." for i in range(7)],
@@ -1240,7 +1240,7 @@ def test_no_dead_end_phrases_anywhere_in_a_generated_report(monkeypatch):
         assert phrase not in body, f"report contains a dead end: '{phrase}'"
 
 
-def test_empty_model_output_still_produces_a_usable_quick_report(monkeypatch):
+def test_empty_model_output_does_not_fabricate_quick_scores(monkeypatch):
     from app import analyst
 
     async def empty(prompt, **k):
@@ -1249,19 +1249,13 @@ def test_empty_model_output_still_produces_a_usable_quick_report(monkeypatch):
 
     transcript = [{"area": "problem_evidence", "question": "q",
                    "answer": "An app for college students.", "verdict": "answered"}]
-    q = client.post("/api/report/quick", json={"profile": PROFILE, "transcript": transcript}).json()
-
-    assert q["summary"] and len(q["summary"].split()) > 20
-    assert q["verdict"]
-    assert len(q["scores"]) == 5
-    for s in q["scores"]:
-        assert s["note"] and len(s["note"].split()) > 5, "every score needs a real note"
-    # the fallback summary must use what the founder actually gave us
-    assert PROFILE["name"] in q["summary"]
-    assert PROFILE["targetCustomer"] in q["summary"]
+    response = client.post("/api/report/quick", json={"profile": PROFILE, "transcript": transcript})
+    assert response.status_code == 503
+    assert "scores" not in response.json()
+    assert "retry" in response.json()["detail"]
 
 
-def test_the_full_report_is_also_never_a_dead_end(monkeypatch):
+def test_empty_model_output_does_not_fabricate_full_scores(monkeypatch):
     from app import analyst
 
     async def empty(prompt, **k):
@@ -1270,10 +1264,9 @@ def test_the_full_report_is_also_never_a_dead_end(monkeypatch):
 
     transcript = [{"area": "traction", "question": "q", "answer": "Not launched yet.",
                    "verdict": "conceded"}]
-    body = json.dumps(client.post("/api/report",
-                                  json={"profile": PROFILE, "transcript": transcript}).json()).lower()
-    assert "not enough" not in body
-    assert "insufficient" not in body
+    response = client.post("/api/report", json={"profile": PROFILE, "transcript": transcript})
+    assert response.status_code == 503
+    assert "overall" not in response.json()
 
 
 def test_the_analyst_is_told_never_to_write_a_dead_end():

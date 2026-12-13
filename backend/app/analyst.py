@@ -7,6 +7,7 @@ can reach the founder.
 """
 import asyncio
 import logging
+import math
 import secrets
 from typing import Optional
 from datetime import datetime, timezone
@@ -254,11 +255,35 @@ def _headline_from(profile: StartupProfile) -> str:
     )
 
 
-def _clamp(v, default=5.0) -> float:
+class ScoreUnavailable(RuntimeError):
+    """The scoring agent did not return a complete, valid assessment."""
+
+
+def _valid_score(v) -> Optional[float]:
+    if isinstance(v, bool):
+        return None
     try:
-        return round(max(0.0, min(10.0, float(v))), 1)
-    except (TypeError, ValueError):
-        return default
+        value = float(v)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return round(value, 1) if math.isfinite(value) and 0 <= value <= 10 else None
+
+
+def _score_rows(data, categories):
+    rows = data.get("scores") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        raise ScoreUnavailable("No assessment scores returned.")
+    raw = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        key = str(row.get("key", ""))
+        if key in raw:
+            raise ScoreUnavailable("Duplicate assessment category.")
+        raw[key] = row
+    if any(_valid_score(raw.get(key, {}).get("score")) is None for key, _ in categories):
+        raise ScoreUnavailable("Incomplete or invalid assessment scores.")
+    return raw
 
 
 def _pick(v, allowed, default):
@@ -272,16 +297,13 @@ def _score_for(key: str, label: str, raw: dict, c) -> CategoryScore:
     claims band 3-4 and then writes 8.5, the band wins — the classification is the
     judgement we asked for and the number is just its label.
     """
-    score = _clamp(raw.get("score"))
+    score = _valid_score(raw.get("score"))
+    if score is None:
+        raise ScoreUnavailable(f"Invalid score for {key}.")
     band = str(raw.get("band", "")).strip()
 
-    declared = None
-    if "-" in band:
-        try:
-            lo, hi = (float(x) for x in band.split("-", 1))
-            declared = (lo, hi)
-        except ValueError:
-            declared = None
+    declared = next(((lo, hi) for lo, hi, _ in rubric.RUBRICS.get(key, {}).get("bands", [])
+                     if band == f"{lo}-{hi}"), None)
     if declared and not (declared[0] <= score <= declared[1]):
         score = round((declared[0] + declared[1]) / 2, 1)
 
@@ -289,9 +311,9 @@ def _score_for(key: str, label: str, raw: dict, c) -> CategoryScore:
     return CategoryScore(
         key=key, label=label, score=score,
         reason=c(raw.get("reason")) or _provisional(label),
-        confidence=_pick(raw.get("confidence"), ("high", "medium", "low"), "medium"),
+        confidence=_pick(raw.get("confidence"), ("high", "medium", "low"), "low"),
         detail=c(raw.get("detail")),
-        evidence=str(raw.get("evidence", ""))[:80],
+        evidence=c(raw.get("evidence"))[:80],
         band=f"{actual[0]}-{actual[1]}" if actual else "",
         toNextLevel=rubric.next_level(key, score),
     )
@@ -376,9 +398,9 @@ async def build_report(profile: StartupProfile, transcript: list[Turn],
         return ToneBlock(level=str(d.get("level", ""))[:60], body=c(d.get("body")),
                          tone=_pick(d.get("tone"), TONES, "caution"))
 
-    raw_scores = {str(s.get("key")): s for s in scores_d.get("scores", []) if isinstance(s, dict)}
-    scores = [_score_for(k, lbl, raw_scores.get(k, {}), c) for k, lbl in CATEGORIES]
-    overall = _clamp(scores_d.get("overall"), default=round(sum(s.score for s in scores) / len(scores), 1))
+    raw_scores = _score_rows(scores_d, CATEGORIES)
+    scores = [_score_for(k, lbl, raw_scores[k], c) for k, lbl in CATEGORIES]
+    overall = round(sum(s.score for s in scores) / len(scores), 1)
 
     ex = scores_d.get("executive") or {}
     executive = ExecutiveSummary(
@@ -609,15 +631,15 @@ Return JSON:
     clean_list = lambda xs, n: [c(x) for x in (xs or [])[:n] if c(x)]
     a = lambda s: " ".join(str(s or "").split())[:600]
 
-    raw = {str(s.get("key")): s for s in (data.get("scores") or []) if isinstance(s, dict)}
+    raw = _score_rows(data, QUICK_CATEGORIES)
     scores = [
         QuickScore(
             key=k, label=lbl,
-            score=_clamp(raw.get(k, {}).get("score")),
+            score=_valid_score(raw[k]["score"]),
             note=c(raw.get(k, {}).get("note")) or _provisional(lbl),
         ) for k, lbl in QUICK_CATEGORIES
     ]
-    overall = _clamp(data.get("overall"), default=round(sum(s.score for s in scores) / len(scores), 1))
+    overall = round(sum(s.score for s in scores) / len(scores), 1)
 
     return QuickReport(
         id=secrets.token_urlsafe(9),
