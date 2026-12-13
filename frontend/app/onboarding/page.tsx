@@ -8,6 +8,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { HelpPanel } from "@/components/Term";
 import { SettingsButton } from "@/components/SettingsPanel";
 import { loadSession, saveSession } from "@/lib/api";
+import { loadInterviewPreferences } from "@/lib/interview-preferences";
 import { DEMO_PROFILE } from "@/lib/mock-data";
 import type { StartupProfile, Stage } from "@/lib/types";
 import type { Depth } from "@/lib/report-types";
@@ -51,7 +52,8 @@ export default function Onboarding() {
     if (Object.keys(next).length) { setErrors(next); return; }
     setLoading(true);
     try {
-      saveSession({ profile: form, depth, transcript: [], checklist: [], report: undefined,
+      const { archetype, voiceFirst } = loadInterviewPreferences();
+      saveSession({ profile: form, depth, archetype, voiceFirst, transcript: [], checklist: [], report: undefined,
         quick: undefined, startupId: rerunStartupId, savedReportId: undefined,
         finishedEarly: false, interviewState: undefined });
       router.push("/interview");

@@ -1,5 +1,6 @@
 "use client";
 import { clearWorkspace, exportWorkspace } from "@/lib/workspace-storage";
+import { DEFAULT_INTERVIEW_PREFERENCES, loadInterviewPreferences, saveInterviewPreferences, type InterviewPreferences, type InterviewArchetype } from "@/lib/interview-preferences";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -107,8 +108,14 @@ function AccountSection() {
 }
 
 export default function Settings() {
-  const [voice, setVoice] = useState(true);
-  const [autoSend, setAutoSend] = useState(true);
+  const [preferences, setPreferences] = useState(DEFAULT_INTERVIEW_PREFERENCES);
+  const [preferenceError, setPreferenceError] = useState("");
+  useEffect(() => { setPreferences(loadInterviewPreferences()); }, []);
+  function updatePreferences(patch: Partial<InterviewPreferences>) {
+    const next = { ...preferences, ...patch };
+    try { saveInterviewPreferences(next); setPreferences(next); setPreferenceError(""); }
+    catch { setPreferenceError("Could not save these preferences in this browser. Please retry."); }
+  }
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   return (
@@ -122,25 +129,21 @@ export default function Settings() {
         <Label>Interview</Label>
         <Divider className="mt-3" />
         <div className="divide-y divide-ink-200 dark:divide-ink-800">
-          <Row title="Default interviewer" body="Sets tone and how hard it pushes.">
-            <Select defaultValue="seed_vc">
+          <Row title="Default interviewer" body="Sets the interviewer style for your next new interview.">
+            <Select aria-label="Default interviewer" value={preferences.archetype} onChange={e => updatePreferences({ archetype: e.target.value as InterviewArchetype })}>
               <option value="seed_vc">Seed VC — blunt, wants numbers</option>
               <option value="incubator_panel">Incubator panel — rigorous but constructive</option>
               <option value="angel">Angel — warm, founder-focused</option>
             </Select>
           </Row>
-          <Row title="Voice mode" body="Questions read aloud, answers spoken. Chrome and Edge only.">
+          <Row title="Prefer voice mode" body="Offer spoken answers first in new interviews when supported. You can still switch to typing, and the microphone only starts after your permission.">
             <div className="flex items-center gap-3">
-              <Toggle on={voice} onChange={setVoice} label="Voice mode" />
-              <span className="text-sm text-ink-600 dark:text-ink-400">{voice ? "On" : "Off"}</span>
+              <Toggle on={preferences.voiceFirst} onChange={v => updatePreferences({ voiceFirst: v })} label="Prefer voice mode" />
+              <span className="text-sm text-ink-600 dark:text-ink-400">{preferences.voiceFirst ? "On" : "Off"}</span>
             </div>
           </Row>
-          <Row title="Auto-send after speaking" body="Sends three seconds after you stop, unless you cancel.">
-            <div className="flex items-center gap-3">
-              <Toggle on={autoSend} onChange={setAutoSend} label="Auto-send" />
-              <span className="text-sm text-ink-600 dark:text-ink-400">{autoSend ? "On" : "Off"}</span>
-            </div>
-          </Row>
+          <Row title="Review spoken answers" body="Your spoken answer stays in the answer box until you explicitly send it, so recognition mistakes can be corrected." />
+          {preferenceError && <p role="alert" className="py-3 text-sm text-rose-700 dark:text-rose-400">{preferenceError}</p>}
         </div>
       </div>
 

@@ -12,6 +12,7 @@ import { ApiError, api, loadSession, memoryApi, saveSession } from "@/lib/api";
 import { workspaceScope } from "@/lib/workspace-storage";
 import { badgeFor, describeChoice } from "@/lib/ai";
 import { useVoice } from "@/lib/useVoice";
+import { loadInterviewPreferences, type InterviewArchetype } from "@/lib/interview-preferences";
 import type {
   AreaState, Message, OpenCommitment, StartupProfile, Turn, Verdict,
 } from "@/lib/types";
@@ -69,6 +70,7 @@ export default function Interview() {
   const router = useRouter();
   const [profile, setProfile] = useState<StartupProfile | null>(null);
   const [depth, setDepth] = useState<Depth>("full");
+  const [archetype, setArchetype] = useState<InterviewArchetype>("seed_vc");
   const [messages, setMessages] = useState<Message[]>([]);
   const [checklist, setChecklist] = useState<AreaState[]>([]);
   const [transcript, setTranscript] = useState<Turn[]>([]);
@@ -122,6 +124,10 @@ export default function Interview() {
     setProfile(s.profile);
     const d: Depth = s.depth ?? "full";
     setDepth(d);
+    const preferences = loadInterviewPreferences();
+    const selected = s.archetype ?? (s.transcript?.length ? "seed_vc" : preferences.archetype);
+    setArchetype(selected);
+    setShowText(!(s.voiceFirst ?? preferences.voiceFirst));
     if (s.transcript?.length && s.checklist?.length && !s.report && !s.quick) {
       const saved = s.interviewState;
       const recovered: Message[] = s.transcript.flatMap((turn, i) => [
@@ -139,7 +145,7 @@ export default function Interview() {
       setOpenCommitments(saved?.openCommitments ?? []);
       return;
     }
-    api.startInterview(s.profile, d, "seed_vc", s.startupId)
+    api.startInterview(s.profile, d, selected, s.startupId)
       .then((res) => {
         if (ownerScope.current !== workspaceScope()) { router.replace("/dashboard"); return; }
         setMessages([res.reply]);
@@ -234,7 +240,7 @@ export default function Interview() {
     setThinking(true);
     try {
       const res = await api.submitAnswer({
-        profile, depth, checklist, transcript, answer: text, helpCount,
+        profile, depth, archetype, checklist, transcript, answer: text, helpCount,
         tapped: onlyTapped, remembered: briefing,
       });
 
@@ -254,7 +260,7 @@ export default function Interview() {
           messages: [...messages, mine, res.reply], checklist: res.checklist, transcript: next,
           helpCount: 0, canFinish: Boolean(res.canFinish), done: Boolean(res.done),
         };
-        saveSession({ profile, depth, transcript: next, checklist: res.checklist,
+        saveSession({ profile, depth, archetype, transcript: next, checklist: res.checklist,
           interviewState: { messages: after.messages, helpCount: after.helpCount, canFinish: after.canFinish,
             done: after.done, briefing, remembered, openCommitments } });
       }
@@ -281,7 +287,7 @@ export default function Interview() {
     setHelpCount(s.helpCount); setCanFinish(s.canFinish); setDone(s.done);
     setPicked([]); setError(null);
     // The report is built from the saved session, so it must match the screen.
-    if (profile) saveSession({ profile, depth, transcript: s.transcript, checklist: s.checklist,
+    if (profile) saveSession({ profile, depth, archetype, transcript: s.transcript, checklist: s.checklist,
       interviewState: { messages: s.messages, helpCount: s.helpCount, canFinish: s.canFinish,
         done: s.done, briefing, remembered, openCommitments } });
     // A countdown to auto-send belongs to the question being left. The voice loop
