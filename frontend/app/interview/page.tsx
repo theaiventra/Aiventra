@@ -96,6 +96,9 @@ export default function Interview() {
   const [remembered, setRemembered] = useState("");
   const [briefing, setBriefing] = useState("");
   const [openCommitments, setOpenCommitments] = useState<OpenCommitment[]>([]);
+  const [commitmentError, setCommitmentError] = useState("");
+  const [pendingCommitments, setPendingCommitments] = useState<string[]>([]);
+  const pendingCommitmentIds = useRef(new Set<string>());
   /** The model chosen in Settings → AI model, if any. Shown so a test run is
       never mistaken for the default setup, and kept current as it changes. */
   const ai = useAiChoice();
@@ -212,11 +215,23 @@ export default function Interview() {
       question no chatbot can ask. Optimistic: the answer matters more than the
       write succeeding. */
   async function resolve(id: string, status: "done" | "abandoned") {
-    setOpenCommitments((cs) => cs.filter((c) => c.id !== id));
+    if (pendingCommitmentIds.current.has(id)) return;
+    pendingCommitmentIds.current.add(id);
+    setPendingCommitments(ids => [...ids, id]);
+    setCommitmentError("");
     try {
       await memoryApi.setCommitment(id, status);
-    } catch (e) {
-      console.warn("could not record that", e);
+      if (ownerScope.current !== workspaceScope()) return;
+      setOpenCommitments(cs => cs.filter(c => c.id !== id));
+      const saved = loadSession();
+      if (saved.interviewState) {
+        try { saveSession({ interviewState: { ...saved.interviewState, openCommitments: saved.interviewState.openCommitments.filter(c => c.id !== id) } }); } catch {}
+      }
+    } catch {
+      setCommitmentError("Could not save that commitment update. Your commitment is still listed; please retry.");
+    } finally {
+      pendingCommitmentIds.current.delete(id);
+      setPendingCommitments(ids => ids.filter(x => x !== id));
     }
   }
 
@@ -430,6 +445,7 @@ export default function Interview() {
               </span>
               <p className="text-sm leading-relaxed text-ink-700 dark:text-ink-300">{remembered}</p>
 
+              {commitmentError && <p role="alert" className="mt-3 text-sm text-rose-700 dark:text-rose-400">{commitmentError}</p>}
               {!!openCommitments.length && (
                 <div className="mt-4 border-t border-ink-200 pt-4 dark:border-ink-800">
                   <span className="mb-2 block text-micro font-semibold uppercase text-ink-400">
@@ -441,11 +457,13 @@ export default function Interview() {
                         <span className="text-sm text-ink-700 dark:text-ink-300">{c.text}</span>
                         <span className="flex gap-2">
                           <button
+                            disabled={pendingCommitments.includes(c.id)}
                             onClick={() => void resolve(c.id, "done")}
                             className="rounded-full border border-ink-300 px-2.5 py-1 text-xs text-ink-700 transition-colors hover:border-emerald-600 hover:text-emerald-700 dark:border-ink-700 dark:text-ink-300">
                             I did it
                           </button>
                           <button
+                            disabled={pendingCommitments.includes(c.id)}
                             onClick={() => void resolve(c.id, "abandoned")}
                             className="rounded-full border border-ink-300 px-2.5 py-1 text-xs text-ink-500 dark:text-ink-400 transition-colors hover:border-ink-500 dark:border-ink-700">
                             Not yet
