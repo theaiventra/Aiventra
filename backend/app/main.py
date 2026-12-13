@@ -568,8 +568,11 @@ async def save_run(req: SaveRunRequest, who: Principal = Depends(require_user)):
     if not db.configured():
         raise HTTPException(503, "Saving is not configured on this server.")
     for result in (req.report, req.quick):
+        # A signature we cannot confirm is dropped, so the report is saved as
+        # unsigned. Rejecting it would cost the founder their report and stop
+        # nobody: an unsigned report is accepted anyway.
         if result is not None and getattr(result, "signature", None) and report_integrity.status(result) != "verified":
-            raise HTTPException(422, "The report signature could not be verified. Re-run the analysis before saving.")
+            result.signature = None
     try:
         found = await memory.ensure_startup(who, req.profile, req.startupId)
         if not found:

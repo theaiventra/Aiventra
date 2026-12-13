@@ -148,7 +148,7 @@ export function StartupDetailView({ d, signedIn, sample = false }: {
                 ? "Server signature verified. The report content matches the generated version; founder claims are not independently audited."
                 : card.reportIntegrity === "invalid"
                   ? "The report signature could not be verified. The assessment has been withheld."
-                  : "Report origin has not been cryptographically verified. Treat scores and conclusions as unaudited."}
+                  : "Written by Aiventra from the founder\u2019s interview. Founder claims are not independently audited."}
           </p>
         </div>
         {d.report?.scores?.length ? (

@@ -419,7 +419,8 @@ def _card(listing: dict, founder: Optional[dict], report: Optional[dict]) -> dic
     # Signed report body, not the separately editable database summary, is authoritative.
     if integrity == "verified":
         body = report["body"]
-        report = {**report, "overall": body["overall"], "headline": body.get("headline", "")}
+        report = {**report, "overall": body.get("overall", report.get("overall")),
+                  "headline": body.get("headline") or body.get("verdict") or report.get("headline") or ""}
     elif integrity == "invalid":
         report = None
     overall = report.get("overall") if report else None
