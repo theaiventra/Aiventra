@@ -61,3 +61,19 @@ def test_strip_unsupported_claims_can_empty_a_fully_fabricated_body():
 
 def test_normalise_collapses_whitespace():
     assert normalise("  A   B \n C ") == "a b c"
+
+
+def test_small_traction_number_is_not_an_ordinal():
+    assert unsupported_numbers("There are 9 paying customers.", "No paying customers.") == {"9"}
+
+
+def test_revenue_cannot_be_inferred_from_prototype_spend():
+    assert unsupported_numbers("Revenue is $1000 per month.", "We spent $1,000 on a prototype.") == {"1000"}
+
+
+def test_survey_count_does_not_validate_customer_count():
+    assert unsupported_numbers("There are 100 customers.", "100 survey responses.") == {"100"}
+
+
+def test_supported_small_customer_count_is_preserved():
+    assert unsupported_numbers("There are 3 paying customers.", "We have 3 paying customers.") == set()
