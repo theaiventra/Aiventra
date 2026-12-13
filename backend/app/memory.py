@@ -63,7 +63,7 @@ async def ensure_startup(who: Principal, profile: StartupProfile,
     rows: list[dict] = []
     if startup_id:
         rows = await db.select("startups", who.token,
-                               {"id": f"eq.{startup_id}", "select": "*", "limit": "1"})
+                               {"id": f"eq.{startup_id}", "user_id": f"eq.{who.user_id}", "select": "*", "limit": "1"})
     if not rows:
         rows = await db.select("startups", who.token, {
             "user_id": f"eq.{who.user_id}", "name": f"eq.{profile.name}",
@@ -189,7 +189,7 @@ async def save_report(who: Principal, startup_id: str, session_id: Optional[str]
             "report_id": report_id, "startup_id": startup_id, "user_id": who.user_id,
             "category": s.key, "score": s.score,
             "band": getattr(s, "band", "") or None,
-            "confidence": s.confidence,
+            "confidence": getattr(s, "confidence", None),
         } for s in scores], who.token)
 
     await _save_commitments(who, startup_id, report_id, report)

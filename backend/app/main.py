@@ -39,7 +39,7 @@ app = FastAPI(title="Aiventra API", version="0.1.0")
 _cors: dict = {
     "allow_origins": settings.allowed_origins,
     "allow_credentials": False,
-    "allow_methods": ["GET", "POST", "OPTIONS"],
+    "allow_methods": ["GET", "POST", "PATCH", "OPTIONS"],
     # Authorization: a signed-in browser sends its Supabase token, and a preflight
     # that refuses the header blocks every request it is on.
     # X-Aiventra-*: the model chosen in Settings -> AI model (see model_choice).

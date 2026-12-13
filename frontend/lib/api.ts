@@ -194,6 +194,13 @@ export function deleteAnalysis(id: string) {
       "aiventra:history", JSON.stringify(list.filter((h) => h.id !== id))
     );
     window.localStorage.removeItem(`aiventra:report:${id}`);
+    window.localStorage.removeItem(`aiventra:quick:${id}`);
+    const session = loadSession();
+    if (session.report?.id === id || session.quick?.id === id) {
+      saveSession({ report: session.report?.id === id ? undefined : session.report,
+                    quick: session.quick?.id === id ? undefined : session.quick,
+                    savedReportId: session.savedReportId === id ? undefined : session.savedReportId });
+    }
   } catch {
     /* nothing to do — history is a convenience, not a requirement */
   }
