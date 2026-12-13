@@ -15,7 +15,7 @@ async function checkTheme(page, expected) {
 try {
   const context = await browser.newContext({ colorScheme: "light", reducedMotion: "reduce", viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
-  page.on("pageerror", error => errors.push(error.message));
+  page.on("pageerror", error => errors.push(`${page.url()}: ${error.message}`));
   await page.goto(base + "/report/aiventra");
   await page.getByText("5.3", { exact: true }).first().waitFor();
   await checkTheme(page, "light");
@@ -77,12 +77,22 @@ try {
   assert.equal(fresh.interviewState, undefined);
   const mobile = await browser.newContext({ colorScheme: "dark", reducedMotion: "reduce", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const mp = await mobile.newPage();
-  mp.on("pageerror", error => errors.push(error.message));
+  mp.on("pageerror", error => errors.push(`${mp.url()}: ${error.message}`));
   await mp.goto(base + "/onboarding");
   await checkTheme(mp, "dark");
   assert.ok(await mp.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), "mobile onboarding must not overflow horizontally");
   await mp.screenshot({ path: "test-artifacts/onboarding-dark-mobile.png", fullPage: true });
   await mobile.close();
+  const normal = await browser.newContext({colorScheme: "light", reducedMotion: "no-preference", viewport: {width:1440,height:900}});
+  const np = await normal.newPage();
+  np.on("pageerror", error => errors.push(`${np.url()}: ${error.message}`));
+  for (const path of ["/", "/report/aiventra", "/onboarding", "/dashboard", "/pitch/aiventra"]) {
+    await np.goto(base + path);
+    await np.waitForLoadState("networkidle");
+    assert.equal(await np.locator("html").evaluate(el => getComputedStyle(el).colorScheme), "light");
+  }
+  await normal.close();
+
   await context.close();
   assert.deepEqual(errors, [], "uncaught browser errors");
   console.log("Theme, report navigation and pitch smoke checks passed.");
