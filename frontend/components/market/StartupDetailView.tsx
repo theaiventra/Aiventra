@@ -56,7 +56,7 @@ export function StartupDetailView({ d, signedIn, sample = false }: {
         </div>
         <div className="shrink-0 lg:text-right">
           <ScoreBadge overall={card.overall} size="lg" />
-          <p className="mt-1 text-sm text-ink-500">Aiventra readiness{card.reportDate ? ` · ${shortDate(card.reportDate)}` : ""}</p>
+          <p className="mt-1 text-sm text-ink-500 dark:text-ink-400">Aiventra readiness{card.reportDate ? ` · ${shortDate(card.reportDate)}` : ""}</p>
         </div>
       </section>
 
@@ -72,7 +72,7 @@ export function StartupDetailView({ d, signedIn, sample = false }: {
             <Avatar src={f?.photoUrl} name={f?.fullName || "Founder"} size={52} />
             <div className="min-w-0">
               <p className="text-h3 font-medium text-ink-950 dark:text-ink-50">{f?.fullName || "Founder"}</p>
-              <p className="text-sm text-ink-500">{[f?.role, f?.city].filter(Boolean).join(" · ")}</p>
+              <p className="text-sm text-ink-500 dark:text-ink-400">{[f?.role, f?.city].filter(Boolean).join(" · ")}</p>
             </div>
           </div>
           {f?.linkedinUrl && (
@@ -141,7 +141,7 @@ export function StartupDetailView({ d, signedIn, sample = false }: {
         <Divider />
         <div className="mt-10">
           <Label>Full Aiventra report</Label>
-          <p className="mt-2 text-sm text-ink-500">
+          <p className="mt-2 text-sm text-ink-500 dark:text-ink-400">
             {sample
               ? "A sample report, laid out exactly as investors see real ones. The company is invented; the market figures and competitors are real and linked to their sources."
               : card.reportIntegrity === "verified"
@@ -201,7 +201,7 @@ function Intro({ startupId, sent, founderName, signedIn }: {
   if (done) {
     return (
       <Card className="mt-8 flex items-center gap-3 p-5">
-        <BadgeCheck size={18} className="text-emerald-600" />
+        <BadgeCheck size={18} className="text-emerald-600 dark:text-emerald-400" />
         <p className="text-sm text-ink-800 dark:text-ink-200">
           Intro requested. {founderName || "The founder"} sees your name and how to reach you, and replies if interested.
         </p>
@@ -285,7 +285,7 @@ function Row({ label, value }: { label: string; value?: string | null }) {
   if (!value || !String(value).trim()) return null;
   return (
     <div>
-      <dt className="text-xs text-ink-500">{label}</dt>
+      <dt className="text-xs text-ink-500 dark:text-ink-400">{label}</dt>
       <dd className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-ink-800 dark:text-ink-200">{value}</dd>
     </div>
   );

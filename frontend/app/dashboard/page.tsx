@@ -244,11 +244,11 @@ export default function Dashboard() {
               <q.icon size={14} /> {q.label}
             </Link>
           ))}
-          <span className="inline-flex items-center gap-2 text-sm text-ink-400 dark:text-ink-600">
+          <span className="inline-flex items-center gap-2 text-sm text-ink-400 dark:text-ink-400">
             <BookOpen size={14} /> Help is in the top bar
           </span>
         </div>
-        <p className="mt-6 text-xs leading-relaxed text-ink-400 dark:text-ink-600">
+        <p className="mt-6 text-xs leading-relaxed text-ink-400 dark:text-ink-400">
           {account.signedIn
             ? `Signed in as ${account.email}. Your interview memory and scores are saved to your account; this list itself is kept in this browser.`
             : "Your analyses are saved in this browser only. Clearing your browser data removes them, and they will not appear on another device."}

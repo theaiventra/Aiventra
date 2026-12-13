@@ -53,7 +53,7 @@ export function AccountButton({ stacked = false, onDone }: {
     // In the header pill there is no room for an address; it is on hover instead.
     return stacked ? (
       <div className="flex items-center justify-between py-2.5">
-        <span title={email} className="max-w-[60%] truncate text-sm text-ink-500">{email}</span>
+        <span title={email} className="max-w-[60%] truncate text-sm text-ink-500 dark:text-ink-400">{email}</span>
         <button onClick={leave} className={pill}><LogOut size={14} /> Sign out</button>
       </div>
     ) : (

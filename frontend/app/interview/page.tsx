@@ -342,7 +342,7 @@ export default function Interview() {
         </div>
         <div className="mx-auto max-w-[760px] px-6 pb-3">
           <div className="mb-2 flex items-center justify-between text-xs">
-            <span className="text-ink-500 dark:text-ink-500">
+            <span className="text-ink-500 dark:text-ink-400">
               {currentArea ? checklist.find((c) => c.area === currentArea)?.label ?? "Interview" : "Interview"}
             </span>
             <span className="num text-ink-400">{answered} of {total} covered</span>
@@ -389,7 +389,7 @@ export default function Interview() {
                           </button>
                           <button
                             onClick={() => void resolve(c.id, "abandoned")}
-                            className="rounded-full border border-ink-300 px-2.5 py-1 text-xs text-ink-500 transition-colors hover:border-ink-500 dark:border-ink-700">
+                            className="rounded-full border border-ink-300 px-2.5 py-1 text-xs text-ink-500 dark:text-ink-400 transition-colors hover:border-ink-500 dark:border-ink-700">
                             Not yet
                           </button>
                         </span>
@@ -419,7 +419,7 @@ export default function Interview() {
                     <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", VERDICT[m.verdict].cls)}>
                       {VERDICT[m.verdict].label}
                     </span>
-                    {m.missing && <span className="text-xs text-ink-500 dark:text-ink-500">{m.missing}</span>}
+                    {m.missing && <span className="text-xs text-ink-500 dark:text-ink-400">{m.missing}</span>}
                   </div>
                 )}
                 {m.isHelp ? (
@@ -448,7 +448,7 @@ export default function Interview() {
                 {m.id === lastAi?.id && (
                   <>
                     {m.hint && (
-                      <p className="mt-2.5 text-sm leading-relaxed text-ink-500 dark:text-ink-500">
+                      <p className="mt-2.5 text-sm leading-relaxed text-ink-500 dark:text-ink-400">
                         {m.hint}
                       </p>
                     )}
@@ -462,7 +462,7 @@ export default function Interview() {
                             return (
                               <button key={o} type="button" disabled={thinking}
                                 onClick={() => { setShowText(true); inputRef.current?.focus(); }}
-                                className="rounded-full border border-dashed border-ink-300 px-3.5 py-1.5 text-sm text-ink-500 transition-colors hover:border-ink-500 hover:text-ink-900 disabled:opacity-40 dark:border-ink-700 dark:hover:border-ink-500 dark:hover:text-ink-100">
+                                className="rounded-full border border-dashed border-ink-300 px-3.5 py-1.5 text-sm text-ink-500 dark:text-ink-400 transition-colors hover:border-ink-500 hover:text-ink-900 disabled:opacity-40 dark:border-ink-700 dark:hover:border-ink-500 dark:hover:text-ink-100">
                                 {o}
                               </button>
                             );
@@ -500,7 +500,7 @@ export default function Interview() {
                     {!done && !!m.options?.length && (
                       m.multiSelect ? (
                         <div className="mt-3 flex flex-wrap items-center gap-3">
-                          <p className="text-xs text-ink-400 dark:text-ink-600">
+                          <p className="text-xs text-ink-400 dark:text-ink-400">
                             Tap everything that applies, then send. You can add your own detail below too.
                           </p>
                           {picked.length > 0 && (
@@ -510,7 +510,7 @@ export default function Interview() {
                           )}
                         </div>
                       ) : (
-                        <p className="mt-2 text-xs text-ink-400 dark:text-ink-600">
+                        <p className="mt-2 text-xs text-ink-400 dark:text-ink-400">
                           Tap one, or add your own detail below. More detail gives a better report.
                         </p>
                       )
@@ -551,7 +551,7 @@ export default function Interview() {
                 <Redo2 size={13} aria-hidden="true" /> Redo
               </button>
               {future.length > 0 && !thinking && (
-                <span className="ml-1 text-xs text-ink-400 dark:text-ink-500">
+                <span className="ml-1 text-xs text-ink-400 dark:text-ink-400">
                   Answer again, or redo to keep what you had.
                 </span>
               )}
@@ -605,7 +605,7 @@ export default function Interview() {
               </button>
               <button
                 onClick={() => setShowText(true)}
-                className="mt-3 inline-flex items-center gap-1.5 text-sm text-ink-500 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200"
+                className="mt-3 inline-flex items-center gap-1.5 text-sm text-ink-500 dark:text-ink-400 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200"
               >
                 <Keyboard size={13} /> I&rsquo;d rather type
               </button>

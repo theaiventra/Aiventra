@@ -46,7 +46,7 @@ export function Term({ def }: { def: TermDef }) {
             <span className="mt-2 block border-l border-ink-300 pl-3 text-sm leading-relaxed text-ink-600 dark:border-ink-700 dark:text-ink-400">
               {def.meaning}
               {def.example && (
-                <span className="mt-1 block text-ink-500 dark:text-ink-500">{def.example}</span>
+                <span className="mt-1 block text-ink-500 dark:text-ink-400">{def.example}</span>
               )}
             </span>
           </motion.span>
@@ -93,7 +93,7 @@ export function HelpPanel() {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="inline-flex h-6 items-center gap-1.5 rounded px-2 font-mono text-mono-sm uppercase text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-950 dark:hover:bg-ink-900 dark:hover:text-ink-100"
+        className="inline-flex h-6 items-center gap-1.5 rounded px-2 font-mono text-mono-sm uppercase text-ink-500 dark:text-ink-400 transition-colors hover:bg-ink-100 hover:text-ink-950 dark:hover:bg-ink-900 dark:hover:text-ink-100"
       >
         <HelpCircle size={12} aria-hidden="true" /> Help
       </button>
@@ -136,7 +136,7 @@ export function HelpPanel() {
 
               <div className="mt-9 border-t border-ink-200 pt-6 dark:border-ink-800">
                 <Label>What the words mean</Label>
-                <p className="mt-2 text-sm text-ink-500">
+                <p className="mt-2 text-sm text-ink-500 dark:text-ink-400">
                   You do not need to know any of these before you start.
                 </p>
                 <dl className="mt-5 space-y-5">
@@ -145,7 +145,7 @@ export function HelpPanel() {
                       <dt className="font-mono text-mono-sm uppercase text-ink-950 dark:text-ink-100">{t.term}</dt>
                       <dd className="mt-1 text-sm leading-relaxed text-ink-600 dark:text-ink-400">
                         {t.meaning}
-                        {t.example && <span className="mt-1 block text-ink-500">{t.example}</span>}
+                        {t.example && <span className="mt-1 block text-ink-500 dark:text-ink-400">{t.example}</span>}
                       </dd>
                     </div>
                   ))}

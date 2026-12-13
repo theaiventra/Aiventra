@@ -63,7 +63,7 @@ export default function Onboarding() {
           interview.
         </p>
 
-        <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-500 dark:text-ink-500">
+        <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-500 dark:text-ink-400">
           <span className="inline-flex items-center gap-1.5"><MessageSquareQuote size={14} /> It will push back</span>
           <span className="inline-flex items-center gap-1.5"><Mic size={14} /> Spoken or typed</span>
         </div>
@@ -100,7 +100,7 @@ export default function Onboarding() {
                     </span>
                   )}
                 </span>
-                <span className="mt-1 flex items-center gap-1.5 text-xs text-ink-500">
+                <span className="mt-1 flex items-center gap-1.5 text-xs text-ink-500 dark:text-ink-400">
                   <Clock size={11} /> {opt.time} · {opt.qs}
                 </span>
                 <span className="mt-2 block text-sm leading-relaxed text-ink-600 dark:text-ink-400">
@@ -172,7 +172,7 @@ export default function Onboarding() {
 
           <div className="flex items-center justify-between">
             <button type="button" onClick={() => { setForm(DEMO_PROFILE); setErrors({}); }}
-              className="text-sm text-ink-500 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200">
+              className="text-sm text-ink-500 dark:text-ink-400 underline underline-offset-4 hover:text-ink-900 dark:hover:text-ink-200">
               Fill with demo data
             </button>
             <Button type="submit" size="lg" loading={loading} icon={<ArrowRight size={15} />}>

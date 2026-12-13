@@ -101,7 +101,7 @@ function TabButton({ active, onClick, count, children }: {
         "-mb-px flex items-center gap-2 border-b-2 pb-3 text-sm font-medium transition-colors",
         active
           ? "border-ink-950 text-ink-950 dark:border-ink-100 dark:text-ink-50"
-          : "border-transparent text-ink-500 hover:text-ink-900 dark:hover:text-ink-100"
+          : "border-transparent text-ink-500 dark:text-ink-400 hover:text-ink-900 dark:hover:text-ink-100"
       )}>
       {children}
       {count !== null && (
@@ -181,7 +181,7 @@ function Directory({ cards, hrefFor, sample = false }: {
         </label>
       </div>
 
-      <p className="mt-6 text-sm text-ink-500">
+      <p className="mt-6 text-sm text-ink-500 dark:text-ink-400">
         {shown.length} of {cards.length} {sample ? "sample " : ""}startup{cards.length === 1 ? "" : "s"} · strongest readiness first
       </p>
 

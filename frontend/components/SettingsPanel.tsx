@@ -14,7 +14,7 @@ import { AI_EVENT, hasChoice, loadAiChoice, type AiChoice } from "@/lib/ai";
    it is submitted, so a plain link there would throw a founder's work away. */
 
 const trigger =
-  "inline-flex h-6 items-center gap-1.5 rounded px-2 font-mono text-mono-sm uppercase text-ink-500 " +
+  "inline-flex h-6 items-center gap-1.5 rounded px-2 font-mono text-mono-sm uppercase text-ink-500 dark:text-ink-400 " +
   "transition-colors hover:bg-ink-100 hover:text-ink-950 dark:hover:bg-ink-900 dark:hover:text-ink-100";
 
 /** The model choice saved in this browser, kept current as it changes —
@@ -95,7 +95,7 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
                 <X size={15} />
               </button>
             </div>
-            <p className="mt-2 text-sm text-ink-500">
+            <p className="mt-2 text-sm text-ink-500 dark:text-ink-400">
               Changes apply from the next question. Nothing you have answered is lost.
             </p>
 
@@ -109,7 +109,7 @@ export function SettingsPanel({ open, onClose }: { open: boolean; onClose: () =>
                 className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-900 underline underline-offset-4 hover:text-accent-600 dark:text-ink-100 dark:hover:text-accent-400">
                 All settings <ExternalLink size={13} aria-hidden="true" />
               </a>
-              <p className="mt-1 text-xs text-ink-500">Opens in a new tab, so you keep your place here.</p>
+              <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">Opens in a new tab, so you keep your place here.</p>
             </div>
           </motion.aside>
         </motion.div>

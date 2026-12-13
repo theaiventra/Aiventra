@@ -20,7 +20,7 @@ function SettingRow({ compact, title, body, children }: {
     <div className={cn("grid gap-4 py-6", !compact && "sm:grid-cols-[240px_1fr]")}>
       <div>
         <h3 className="text-h3 text-ink-900 dark:text-ink-100">{title}</h3>
-        <p className="mt-1 text-sm text-ink-500 dark:text-ink-500">{body}</p>
+        <p className="mt-1 text-sm text-ink-500 dark:text-ink-400">{body}</p>
       </div>
       <div className={compact ? undefined : "max-w-md"}>{children}</div>
     </div>
@@ -51,7 +51,7 @@ function ModelPicker({
           <option value="">Server default ({defaultModel})</option>
           {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
         </Select>
-        {note && <p className="mt-1.5 text-xs text-ink-500">{note}</p>}
+        {note && <p className="mt-1.5 text-xs text-ink-500 dark:text-ink-400">{note}</p>}
       </div>
       <div>
         <p className="label mb-2">Thinking effort</p>
@@ -72,7 +72,7 @@ function ModelPicker({
             );
           })}
         </div>
-        <p className="mt-1.5 text-xs text-ink-500">
+        <p className="mt-1.5 text-xs text-ink-500 dark:text-ink-400">
           {effort ? EFFORT_NOTE[effort]
             : `Server default: ${EFFORT_LABEL[defaultEffort as Effort] ?? defaultEffort}.`}
         </p>

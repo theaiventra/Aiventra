@@ -68,7 +68,7 @@ export function StartupCard({ data, href, sample = false }: {
           <Avatar src={data.logoUrl} name={data.name} size={44} square />
           <div className="min-w-0">
             <p className="truncate text-h3 font-medium text-ink-950 dark:text-ink-50">{data.name || "Untitled"}</p>
-            <p className="truncate text-xs text-ink-500">
+            <p className="truncate text-xs text-ink-500 dark:text-ink-400">
               {[data.sector, STAGE_LABEL[data.stage] ?? data.stage, data.city].filter(Boolean).join(" · ")}
             </p>
           </div>
@@ -76,7 +76,7 @@ export function StartupCard({ data, href, sample = false }: {
         <div className="shrink-0 text-right">
           <ScoreBadge overall={data.overall} />
           {!sample && data.reportIntegrity !== "verified" && data.overall !== null && (
-            <p className="mt-1 text-xs text-ink-500">Unverified report origin</p>
+            <p className="mt-1 text-xs text-ink-500 dark:text-ink-400">Unverified report origin</p>
           )}
         </div>
       </div>
@@ -102,7 +102,7 @@ export function StartupCard({ data, href, sample = false }: {
           <Avatar src={data.founder.photoUrl} name={data.founder.name || "?"} size={28} />
           <div className="min-w-0">
             <p className="truncate text-sm text-ink-900 dark:text-ink-100">{data.founder.name || "Founder"}</p>
-            <p className="truncate text-xs text-ink-500">
+            <p className="truncate text-xs text-ink-500 dark:text-ink-400">
               {[data.founder.role, data.founder.commitment ? COMMITMENT_LABEL[data.founder.commitment] : ""]
                 .filter(Boolean).join(" · ")}
             </p>

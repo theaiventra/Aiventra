@@ -51,7 +51,7 @@ export function VoiceBar({
         </span>
         <p className="flex-1 text-sm text-ink-800 dark:text-ink-200">
           <span className="font-medium">Listening.</span>{" "}
-          <span className="text-ink-500">Your words appear in the box below.</span>
+          <span className="text-ink-500 dark:text-ink-400">Your words appear in the box below.</span>
         </p>
         <button onClick={onStopListening} className={link}><Square size={10} /> Stop</button>
       </div>

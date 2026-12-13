@@ -413,7 +413,7 @@ function ListingEditor({ startup, founder, onSaved }: {
         <Label>What investors see</Label>
         <div className="mt-3"><StartupCard data={preview} /></div>
         {!founder?.fullName && (
-          <p className="mt-3 text-xs text-ink-500">Save your founder profile above so your name shows.</p>
+          <p className="mt-3 text-xs text-ink-500 dark:text-ink-400">Save your founder profile above so your name shows.</p>
         )}
       </aside>
     </div>
@@ -424,7 +424,7 @@ function Block({ title, note, children }: { title: string; note?: string; childr
   return (
     <fieldset className="space-y-5">
       <legend className="label">{title}</legend>
-      {note && <p className="-mt-2 text-xs text-ink-500">{note}</p>}
+      {note && <p className="-mt-2 text-xs text-ink-500 dark:text-ink-400">{note}</p>}
       {children}
     </fieldset>
   );
@@ -460,9 +460,9 @@ function Intros({ data }: { data: FounderOverview }) {
                   <div>
                     <p className="text-h3 font-medium text-ink-950 dark:text-ink-50">
                       {i.investor?.fullName ?? "An investor"}
-                      {i.investor?.firm && <span className="font-normal text-ink-500"> · {i.investor.firm}</span>}
+                      {i.investor?.firm && <span className="font-normal text-ink-500 dark:text-ink-400"> · {i.investor.firm}</span>}
                     </p>
-                    <p className="text-xs text-ink-500">About {i.startupName} · {shortDate(i.createdAt)}</p>
+                    <p className="text-xs text-ink-500 dark:text-ink-400">About {i.startupName} · {shortDate(i.createdAt)}</p>
                   </div>
                   <div className="flex gap-2">
                     {i.investor?.contactEmail && (
@@ -483,7 +483,7 @@ function Intros({ data }: { data: FounderOverview }) {
           ))}
         </ul>
       )}
-      <p className="mt-6 text-xs text-ink-500">
+      <p className="mt-6 text-xs text-ink-500 dark:text-ink-400">
         Aiventra never handles money or shares. Any investment is agreed directly between you and the investor.
       </p>
     </section>
