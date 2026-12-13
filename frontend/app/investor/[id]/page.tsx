@@ -5,13 +5,18 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button, Chip, ErrorState, Logo, Progress, Skeleton, Textarea } from "@/components/ui";
-import { ApiError, api, loadReport, loadSession } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
+import { resolveFullReport } from "@/lib/report-loader";
 import type { Message } from "@/lib/types";
 import type { FullReport } from "@/lib/report-types";
 
 const MAX = 8;
 
 export default function InvestorPage({ params }: { params: { id: string } }) {
+  return <InvestorRoom key={params.id} params={params} />;
+}
+
+function InvestorRoom({ params }: { params: { id: string } }) {
   const router = useRouter();
   const [report, setReport] = useState<FullReport | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -19,20 +24,20 @@ export default function InvestorPage({ params }: { params: { id: string } }) {
   const [thinking, setThinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
-  const started = useRef(false);
 
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    const s = loadSession().report as FullReport | undefined;
-    const r = (s?.id === params.id ? s : null) ?? (loadReport(params.id) as FullReport | null);
-    if (!r) { setError("No report found for this session."); return; }
-    setReport(r);
+    let cancelled = false;
     setThinking(true);
-    api.investorChallenge(r.profile, r as never, [])
-      .then(({ reply }) => setMessages([reply]))
-      .catch((e) => setError(e instanceof ApiError ? e.message : String(e)))
-      .finally(() => setThinking(false));
+    void (async () => {
+      const r = await resolveFullReport(params.id);
+      if (cancelled) return;
+      if (!r) { setError("No report found for this session."); return; }
+      setReport(r);
+      const { reply } = await api.investorChallenge(r.profile, r, []);
+      if (!cancelled) setMessages([reply]);
+    })().catch(e => { if (!cancelled) setError(e instanceof ApiError ? e.message : String(e)); })
+      .finally(() => { if (!cancelled) setThinking(false); });
+    return () => { cancelled = true; };
   }, [params.id]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, thinking]);

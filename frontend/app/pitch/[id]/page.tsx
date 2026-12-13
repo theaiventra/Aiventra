@@ -7,10 +7,11 @@ import { Debrief } from "@/components/pitch/Debrief";
 import { MicOrb } from "@/components/pitch/MicOrb";
 import { Button, Chip, ErrorState, Label, Logo, Progress, Skeleton, cn } from "@/components/ui";
 import {
-  ApiError, api, loadReport, loadSession,
+  ApiError, api,
   type PitchDebrief, type PitchPhase,
 } from "@/lib/api";
 import { usePitch } from "@/lib/usePitch";
+import { resolveFullReport } from "@/lib/report-loader";
 import type { FullReport } from "@/lib/report-types";
 import type { Message } from "@/lib/types";
 
@@ -19,7 +20,11 @@ const PHASE_LABEL: Record<PitchPhase, string> = {
   opening: "Opening", grilling: "Questions", closing: "Final question", done: "Finished",
 };
 
-export default function PitchRoom({ params }: { params: { id: string } }) {
+export default function PitchPage({ params }: { params: { id: string } }) {
+  return <PitchRoom key={params.id} params={params} />;
+}
+
+function PitchRoom({ params }: { params: { id: string } }) {
   const router = useRouter();
   const [report, setReport] = useState<FullReport | null>(null);
   const [started, setStarted] = useState(false);
@@ -34,16 +39,22 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
   const stateRef = useRef({ history: [] as Message[], phase: "opening" as PitchPhase, asked: 0 });
   const bootRef = useRef(false);
 
-  const answer = useCallback((text: string) => { void advance(text); }, []);
+  const advanceRef = useRef<(text?: string) => Promise<void>>(async () => {});
+  const sending = useRef(false);
+  const pendingAnswer = useRef<string | undefined>(undefined);
+  const answer = useCallback((text: string) => { void advanceRef.current(text); }, []);
   const voice = usePitch(answer);
   const voiceRef = useRef(voice);
-  useEffect(() => { voiceRef.current = voice; });
+  useEffect(() => { voiceRef.current = voice; advanceRef.current = advance; });
 
   useEffect(() => {
-    const s = loadSession().report as FullReport | undefined;
-    const r = (s?.id === params.id ? s : null) ?? (loadReport(params.id) as FullReport | null);
-    if (!r) setError("No report found. Generate one first, then come back.");
-    else setReport(r);
+    let cancelled = false;
+    resolveFullReport(params.id).then(r => {
+      if (cancelled) return;
+      if (r) setReport(r);
+      else setError("No report found. Generate one first, then come back.");
+    }).catch(e => { if (!cancelled) setError(e instanceof ApiError ? e.message : "Could not retrieve this report."); });
+    return () => { cancelled = true; };
   }, [params.id]);
 
   useEffect(() => {
@@ -54,7 +65,10 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
 
   async function advance(founderText?: string) {
     const r = report;
-    if (!r) return;
+    if (!r || sending.current) return;
+    sending.current = true;
+    pendingAnswer.current = founderText ?? pendingAnswer.current;
+    founderText = pendingAnswer.current;
     const cur = stateRef.current;
     const withAnswer: Message[] = founderText
       ? [...cur.history, { id: `f${cur.history.length}`, role: "founder", text: founderText }]
@@ -66,6 +80,7 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
         profile: r.profile, report: r as never,
         history: withAnswer, phase: cur.phase, asked: cur.asked,
       });
+      pendingAnswer.current = undefined;
       const next = [...withAnswer, res.reply];
       stateRef.current = { history: next, phase: res.phase, asked: res.asked };
       setHistory(next); setPhase(res.phase); setAsked(res.asked);
@@ -79,7 +94,7 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e));
       voiceRef.current.stopAll();
-    }
+    } finally { sending.current = false; }
   }
 
   async function runDebrief(finalHistory: Message[]) {
@@ -109,6 +124,7 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
   function reset() {
     voice.stopAll();
     bootRef.current = false;
+    pendingAnswer.current = undefined;
     stateRef.current = { history: [], phase: "opening", asked: 0 };
     setHistory([]); setPhase("opening"); setAsked(0);
     setDebrief(null); setElapsed(0); setStarted(false); setError(null);
@@ -247,7 +263,7 @@ export default function PitchRoom({ params }: { params: { id: string } }) {
       <div className="flex flex-1 flex-col items-center justify-center px-6">
         <div className="w-full max-w-[620px]">
           {error ? (
-            <ErrorState body={error} onRetry={() => { setError(null); void advance(); }} />
+            <ErrorState body={error} onRetry={() => { setError(null); if (stateRef.current.phase === "done") void runDebrief(stateRef.current.history); else void advance(); }} />
           ) : debriefing ? (
             <div className="text-center">
               <p className="text-h2 text-ink-900 dark:text-ink-50">Writing up the meeting…</p>

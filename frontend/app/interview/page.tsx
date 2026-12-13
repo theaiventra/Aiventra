@@ -9,6 +9,7 @@ import { HelpPanel, Terms } from "@/components/Term";
 import { SettingsPanel, SettingsTrigger, useAiChoice } from "@/components/SettingsPanel";
 import { Button, ErrorState, Logo, Progress, Skeleton, Textarea, cn } from "@/components/ui";
 import { ApiError, api, loadSession, memoryApi, saveSession } from "@/lib/api";
+import { workspaceScope } from "@/lib/workspace-storage";
 import { badgeFor, describeChoice } from "@/lib/ai";
 import { useVoice } from "@/lib/useVoice";
 import type {
@@ -104,6 +105,7 @@ export default function Interview() {
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const started = useRef(false);
+  const ownerScope = useRef<string | null>(null);
   /** Spoken words land in the answer box, after anything already there. They
       are never sent for the founder: they check them and press Enter. */
   const voice = useVoice((t) => setDraft((d) => (d.trim() ? `${d.trimEnd()} ${t}` : t)));
@@ -114,6 +116,7 @@ export default function Interview() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    ownerScope.current = workspaceScope();
     const s = loadSession();
     if (!s.profile) { router.push("/onboarding"); return; }
     setProfile(s.profile);
@@ -121,6 +124,7 @@ export default function Interview() {
     setDepth(d);
     api.startInterview(s.profile, d, "seed_vc", s.startupId)
       .then((res) => {
+        if (ownerScope.current !== workspaceScope()) { router.replace("/dashboard"); return; }
         setMessages([res.reply]);
         setChecklist(res.checklist);
         setTranscript([{ area: res.reply.area, question: res.reply.text }]);
@@ -204,6 +208,7 @@ export default function Interview() {
       : [...picked, typed].filter(Boolean).join(JOIN)).trim();
     const onlyTapped = tapped || (override === undefined && picked.length > 0 && !typed);
     if (!text || thinking || done || !profile) return;
+    if (ownerScope.current !== workspaceScope()) { router.replace("/dashboard"); return; }
     if (voice.enabled) voice.hold();
     const before: Snapshot = { messages, checklist, transcript, helpCount, canFinish, done };
     const mine: Message = { id: `f${transcript.length}`, role: "founder", text };
@@ -216,6 +221,7 @@ export default function Interview() {
         tapped: onlyTapped, remembered: briefing,
       });
 
+      if (ownerScope.current !== workspaceScope()) { router.replace("/dashboard"); return; }
       let after: Snapshot;
       if (res.reply.isHelp) {
         // They asked us to explain. Show the reply, leave the question standing:
@@ -251,6 +257,7 @@ export default function Interview() {
 
   /** Put the interview back exactly as a snapshot had it. */
   function restore(s: Snapshot) {
+    if (ownerScope.current !== workspaceScope()) { router.replace("/dashboard"); return; }
     setMessages(s.messages); setChecklist(s.checklist); setTranscript(s.transcript);
     setHelpCount(s.helpCount); setCanFinish(s.canFinish); setDone(s.done);
     setPicked([]); setError(null);
