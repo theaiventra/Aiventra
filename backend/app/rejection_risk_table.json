@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "weights_source": "team judgement, not yet checked with incubators",
+  "items": [
+    {
+      "checklist_item": "N2",
+      "rejection_weight": 5,
+      "risk": "No proof that anyone has this problem.",
+      "panel_question": "Who have you spoken to about this problem?",
+      "first_fix": "Talk to ten possible customers before you apply."
+    }
+  ]
+}
