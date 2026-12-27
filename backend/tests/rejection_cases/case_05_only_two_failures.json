@@ -1,0 +1,19 @@
+{
+  "name": "only two failures",
+  "what_it_checks": "Only two items are not yes, so only two risks are returned.",
+  "transcript": "Founder: I am a solo founder with no tech background. Maybe a few thousand users in Chennai.",
+  "marks": [
+    {"checklist_item": "t_problem_evidence", "mark": "yes", "quote": null},
+    {"checklist_item": "t_customer", "mark": "yes", "quote": null},
+    {"checklist_item": "t_free_alternative", "mark": "yes", "quote": null},
+    {"checklist_item": "t_traction", "mark": "yes", "quote": null},
+    {"checklist_item": "t_business_model", "mark": "yes", "quote": null},
+    {"checklist_item": "t_team", "mark": "no", "quote": "I am a solo founder with no tech background"},
+    {"checklist_item": "t_why_now", "mark": "yes", "quote": null},
+    {"checklist_item": "t_market_size", "mark": "partly", "quote": "Maybe a few thousand users in Chennai"}
+  ],
+  "expected": [
+    {"rank": 1, "checklist_item": "t_team", "founder_quote": "I am a solo founder with no tech background"},
+    {"rank": 2, "checklist_item": "t_market_size", "founder_quote": "Maybe a few thousand users in Chennai"}
+  ]
+}
