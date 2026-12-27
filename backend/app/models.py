@@ -792,6 +792,22 @@ class Screening(BaseModel):
     items: list[ScreeningItem] = []
 
 
+class RejectionRisk(BaseModel):
+    """One reason a selection panel is likely to turn the application down.
+
+    Picked by a fixed rule in app/rejection.py; the wording comes from
+    rejection_risk_table.json. The frontend is built against exactly these
+    field names, so do not rename one.
+    """
+    rank: int
+    checklist_item: str
+    risk: str
+    """The founder's exact words, or None. Never a paraphrase."""
+    founder_quote: Optional[str] = None
+    panel_question: str
+    first_fix: str
+
+
 class ExecutiveSummary(BaseModel):
     """The front page: top strengths, top weaknesses, the risks that could stop
     this succeeding, and the recommended actions in priority order."""
@@ -830,6 +846,12 @@ class Report(BaseModel):
     """The yes/no screening checklist. Not the action checklist above, and not
     the interview's own checklist of areas."""
     screening: Screening = Screening()
+    """At most three, for the founder only. Empty on an older report, when
+    SHOW_REJECTION_BLOCK is off, and on everything served to the investor side."""
+    rejection_risks: list[RejectionRisk] = []
+    """The version of rejection_risk_table.json the block above was made from.
+    Stored with the report, so a later table edit never rewrites an old one."""
+    rejection_table_version: Optional[int] = None
 
 
 class ReportRequest(BaseModel):

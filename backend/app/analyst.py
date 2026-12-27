@@ -21,7 +21,7 @@ from .models import (
     InvestorQuestion, MarketCard, Milestone, ProblemValidation, Report, Risk,
     RoadmapItem, Screening, StartupProfile, Swot, ToneBlock, Turn,
 )
-from . import competitors, market, plan, rubric, screening, signals
+from . import competitors, market, plan, rejection, rubric, screening, signals
 from .model_client import complete_json
 from .verify import strip_unsupported_claims, transcript_text
 
@@ -356,12 +356,17 @@ async def _competitive(profile: StartupProfile, transcript: list[Turn]):
 
 async def _screening(profile: StartupProfile, transcript: list[Turn]):
     """Never let the screening checklist lose the whole report. A failure here
-    leaves it marked unavailable; it never invents answers."""
+    leaves it marked unavailable; it never invents answers.
+
+    Returns the checklist and its marks. The marks feed the rejection risks, so
+    they are only asked for when that block is switched on."""
     try:
-        return await screening.build(profile, transcript)
+        if rejection.enabled():
+            return await screening.build_marked(profile, transcript)
+        return await screening.build(profile, transcript), []
     except Exception as e:
         log.warning("screening checklist failed: %s", e)
-        return Screening()
+        return Screening(), []
 
 
 async def build_report(profile: StartupProfile, transcript: list[Turn],
@@ -386,6 +391,7 @@ async def build_report(profile: StartupProfile, transcript: list[Turn],
     # Kept so the existing field reads below do not all have to change.
     cmg_d = {**comp_d, **mg_d}
 
+    screened, marks = screened
     said = transcript_text(transcript)
     # Two different rules, because there are two different kinds of number.
     #
@@ -569,6 +575,9 @@ async def build_report(profile: StartupProfile, transcript: list[Turn],
         swot=swot, investor=investor, questions=questions, roadmap=roadmap, checklist=checklist,
         screening=screened,
     )
+    # Picked by Python from the checklist marks; no model call. Empty unless
+    # SHOW_REJECTION_BLOCK is on, and build() never raises.
+    report.rejection_risks, report.rejection_table_version = rejection.build(marks, said)
 
     # The decisions agent runs LAST, because it is the only one that reads the
     # others' output: the bands, the unknowns, the risks, the competitive gaps,

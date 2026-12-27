@@ -21,7 +21,7 @@ from typing import Any, Literal, Optional
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from . import db, report_integrity
+from . import db, rejection, report_integrity
 from .auth import Principal
 
 log = logging.getLogger("aiventra.marketplace")
@@ -497,7 +497,10 @@ async def startup_detail(who: Optional[Principal], startup_id: str) -> dict:
         "card": _card(listing, founders[0] if founders else None, report),
         "listing": listing_out(listing),
         "founder": founder_out(founders[0] if founders else None),
-        "report": (report or {}).get("body") if report_integrity.status((report or {}).get("body")) != "invalid" else None,
+        # Checked against the stored body first, then the founder-only block is
+        # emptied: an investor never receives the rejection risks.
+        "report": rejection.hide_from_investor((report or {}).get("body"))
+        if report_integrity.status((report or {}).get("body")) != "invalid" else None,
         "introSent": bool(sent),
     }
 
