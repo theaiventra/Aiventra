@@ -1,0 +1,20 @@
+{
+  "name": "ties follow table order",
+  "what_it_checks": "Two items score 5 and two score 2; equal scores follow the order of the table.",
+  "transcript": "Founder: I have not asked anyone yet. Google Sheets does the same thing. Mostly students, I think. A few friends tried it once.",
+  "marks": [
+    {"checklist_item": "t_problem_evidence", "mark": "no", "quote": "I have not asked anyone yet"},
+    {"checklist_item": "t_customer", "mark": "partly", "quote": "Mostly students, I think"},
+    {"checklist_item": "t_free_alternative", "mark": "no", "quote": "Google Sheets does the same thing"},
+    {"checklist_item": "t_traction", "mark": "partly", "quote": "A few friends tried it once"},
+    {"checklist_item": "t_business_model", "mark": "yes", "quote": null},
+    {"checklist_item": "t_team", "mark": "yes", "quote": null},
+    {"checklist_item": "t_why_now", "mark": "yes", "quote": null},
+    {"checklist_item": "t_market_size", "mark": "yes", "quote": null}
+  ],
+  "expected": [
+    {"rank": 1, "checklist_item": "t_problem_evidence", "founder_quote": "I have not asked anyone yet"},
+    {"rank": 2, "checklist_item": "t_free_alternative", "founder_quote": "Google Sheets does the same thing"},
+    {"rank": 3, "checklist_item": "t_customer", "founder_quote": "Mostly students, I think"}
+  ]
+}
