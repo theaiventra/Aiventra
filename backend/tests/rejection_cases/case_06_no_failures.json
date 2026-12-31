@@ -1,0 +1,16 @@
+{
+  "name": "no failures",
+  "what_it_checks": "Every item is marked yes, so the answer is an empty list.",
+  "transcript": "Founder: We interviewed forty shop owners, and twelve of them pay us every month.",
+  "marks": [
+    {"checklist_item": "t_problem_evidence", "mark": "yes", "quote": null},
+    {"checklist_item": "t_customer", "mark": "yes", "quote": null},
+    {"checklist_item": "t_free_alternative", "mark": "yes", "quote": null},
+    {"checklist_item": "t_traction", "mark": "yes", "quote": null},
+    {"checklist_item": "t_business_model", "mark": "yes", "quote": null},
+    {"checklist_item": "t_team", "mark": "yes", "quote": null},
+    {"checklist_item": "t_why_now", "mark": "yes", "quote": null},
+    {"checklist_item": "t_market_size", "mark": "yes", "quote": null}
+  ],
+  "expected": []
+}

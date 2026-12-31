@@ -1,0 +1,20 @@
+{
+  "name": "more than three failures",
+  "what_it_checks": "Seven items are marked no. Only the top three are kept, with the tie at weight 4 following table order.",
+  "transcript": "Founder: I just know people want it. it is for everyone. nobody has tried it. we will figure out money later. I have never built an app. it could work any time. the market is huge.",
+  "marks": [
+    {"checklist_item": "t_problem_evidence", "mark": "no", "quote": "I just know people want it"},
+    {"checklist_item": "t_customer", "mark": "no", "quote": "it is for everyone"},
+    {"checklist_item": "t_free_alternative", "mark": "yes", "quote": null},
+    {"checklist_item": "t_traction", "mark": "no", "quote": "nobody has tried it"},
+    {"checklist_item": "t_business_model", "mark": "no", "quote": "we will figure out money later"},
+    {"checklist_item": "t_team", "mark": "no", "quote": "I have never built an app"},
+    {"checklist_item": "t_why_now", "mark": "no", "quote": "it could work any time"},
+    {"checklist_item": "t_market_size", "mark": "no", "quote": "the market is huge"}
+  ],
+  "expected": [
+    {"rank": 1, "checklist_item": "t_problem_evidence", "founder_quote": "I just know people want it"},
+    {"rank": 2, "checklist_item": "t_customer", "founder_quote": "it is for everyone"},
+    {"rank": 3, "checklist_item": "t_traction", "founder_quote": "nobody has tried it"}
+  ]
+}

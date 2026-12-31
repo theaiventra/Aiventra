@@ -1,0 +1,20 @@
+{
+  "name": "quote not in transcript",
+  "what_it_checks": "A quote that is not in the transcript, or a missing quote, becomes null; the item is still kept.",
+  "transcript": "Founder: I think people will like it. We are still building the first version.",
+  "marks": [
+    {"checklist_item": "t_problem_evidence", "mark": "no", "quote": "I think people will like it"},
+    {"checklist_item": "t_customer", "mark": "yes", "quote": null},
+    {"checklist_item": "t_free_alternative", "mark": "yes", "quote": null},
+    {"checklist_item": "t_traction", "mark": "no", "quote": "We have hundreds of users"},
+    {"checklist_item": "t_business_model", "mark": "yes", "quote": null},
+    {"checklist_item": "t_team", "mark": "no", "quote": null},
+    {"checklist_item": "t_why_now", "mark": "yes", "quote": null},
+    {"checklist_item": "t_market_size", "mark": "yes", "quote": null}
+  ],
+  "expected": [
+    {"rank": 1, "checklist_item": "t_problem_evidence", "founder_quote": "I think people will like it"},
+    {"rank": 2, "checklist_item": "t_traction", "founder_quote": null},
+    {"rank": 3, "checklist_item": "t_team", "founder_quote": null}
+  ]
+}

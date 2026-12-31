@@ -1,0 +1,20 @@
+{
+  "name": "three clear failures",
+  "what_it_checks": "Three items are marked no. All three are kept, highest weight first.",
+  "transcript": "Founder: everyone needs this. We have not launched yet. It is just me for now.",
+  "marks": [
+    {"checklist_item": "t_problem_evidence", "mark": "no", "quote": "everyone needs this"},
+    {"checklist_item": "t_customer", "mark": "yes", "quote": null},
+    {"checklist_item": "t_free_alternative", "mark": "yes", "quote": null},
+    {"checklist_item": "t_traction", "mark": "no", "quote": "We have not launched yet"},
+    {"checklist_item": "t_business_model", "mark": "yes", "quote": null},
+    {"checklist_item": "t_team", "mark": "no", "quote": "It is just me for now"},
+    {"checklist_item": "t_why_now", "mark": "yes", "quote": null},
+    {"checklist_item": "t_market_size", "mark": "yes", "quote": null}
+  ],
+  "expected": [
+    {"rank": 1, "checklist_item": "t_problem_evidence", "founder_quote": "everyone needs this"},
+    {"rank": 2, "checklist_item": "t_traction", "founder_quote": "We have not launched yet"},
+    {"rank": 3, "checklist_item": "t_team", "founder_quote": "It is just me for now"}
+  ]
+}

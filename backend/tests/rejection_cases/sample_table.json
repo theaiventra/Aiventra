@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "weights_source": "sample values for tests only",
+  "items": [
+    {"checklist_item": "t_problem_evidence", "rejection_weight": 5, "risk": "No proof that anyone has this problem.", "panel_question": "Who have you spoken to about this problem?", "first_fix": "Talk to ten possible customers before you apply."},
+    {"checklist_item": "t_customer", "rejection_weight": 4, "risk": "The customer is described too widely to find.", "panel_question": "Who exactly is your first customer, and where do you reach them?", "first_fix": "Write one sentence naming one type of customer, then find five of them."},
+    {"checklist_item": "t_free_alternative", "rejection_weight": 5, "risk": "No clear reason to choose this over a free tool.", "panel_question": "Why would someone use this instead of a free tool?", "first_fix": "Name the free tool your customers use today and the one thing it cannot do."},
+    {"checklist_item": "t_traction", "rejection_weight": 4, "risk": "Nobody has used it or paid for it yet.", "panel_question": "Who is using this today?", "first_fix": "Get three people to use the product this week and note what they do."},
+    {"checklist_item": "t_business_model", "rejection_weight": 3, "risk": "No tested way to make money.", "panel_question": "Who pays, how much, and how do you know?", "first_fix": "Ask five possible customers what they pay today to solve this."},
+    {"checklist_item": "t_team", "rejection_weight": 3, "risk": "No clear reason this team can build it.", "panel_question": "Why are you the right people to build this?", "first_fix": "Write down what each founder has built that this startup needs."},
+    {"checklist_item": "t_why_now", "rejection_weight": 2, "risk": "No reason why this is the right time.", "panel_question": "Why is now the right time for this?", "first_fix": "Write down what has changed recently that makes this possible now."},
+    {"checklist_item": "t_market_size", "rejection_weight": 2, "risk": "The market size is a guess.", "panel_question": "How many customers could buy this, and how do you know?", "first_fix": "Count the possible customers in one city you know well."}
+  ]
+}
