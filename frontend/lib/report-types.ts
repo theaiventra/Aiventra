@@ -282,6 +282,20 @@ export interface ChecklistItem {
   group: string;
 }
 
+/* ---------- rejection risks ---------- */
+
+/** One reason a selection panel is likely to say no. The field names match the
+ *  backend's RejectionRisk exactly; do not rename one. */
+export interface RejectionRisk {
+  rank: number;
+  checklist_item: string;
+  risk: string;
+  /** The founder's exact words, or null. Never a paraphrase. */
+  founder_quote: string | null;
+  panel_question: string;
+  first_fix: string;
+}
+
 /* ---------- screening checklist ---------- */
 
 /** yes: the founder's own words meet the bar. no: asked, bar not met.
@@ -368,6 +382,11 @@ export interface FullReport {
   checklist: ChecklistItem[];
   /** The yes/no screening checklist. Absent on reports saved before it existed. */
   screening?: Screening;
+  /** At most three, picked by the backend (app/rejection.py). Founder only.
+   *  Absent or empty on older reports and while the backend switch is off. */
+  rejection_risks?: RejectionRisk[];
+  /** The version of the risk table the block above was made from. */
+  rejection_table_version?: number | null;
 }
 
 

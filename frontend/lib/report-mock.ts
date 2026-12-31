@@ -520,4 +520,23 @@ export const FULL_REPORT: FullReport = {
     { id: "c11", group: "Before more building", label: "Measure cost per completed session" },
     { id: "c12", group: "Before more building", label: "Decide archetypes vs named investors in writing" },
   ],
+
+  // Example rejection risks, worded exactly as backend/app/rejection_risk_table.json
+  // has them (version 1). No page shows these yet. The quotes are null because
+  // this sample has no interview transcript to quote from.
+  rejection_table_version: 1,
+  rejection_risks: [
+    { rank: 1, checklist_item: "N2", founder_quote: null,
+      risk: "No customer conversations show that this problem is real.",
+      panel_question: "Who have you spoken to about this problem?",
+      first_fix: "Talk to ten possible customers and record what they say." },
+    { rank: 2, checklist_item: "S2", founder_quote: null,
+      risk: "There is no specific reason to choose this over an existing option.",
+      panel_question: "Why would a customer choose this instead of what they already use?",
+      first_fix: "Name one existing option and show one difference customers care about." },
+    { rank: 3, checklist_item: "T2", founder_quote: null,
+      risk: "No customer has paid or committed to a pilot.",
+      panel_question: "Has anyone paid, signed a pilot, or put their interest in writing?",
+      first_fix: "Ask one interested customer to pay or commit to a small pilot." },
+  ],
 };
