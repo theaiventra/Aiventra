@@ -390,7 +390,30 @@ def _founder_block(profile: StartupProfile, transcript: list[Turn]) -> str:
     return "\n".join(lines)
 
 
-async def _ask(items: list[Item], founder: str) -> dict[str, dict]:
+# The same instructions, plus two more fields on a "no": whether the founder got
+# part of the way, and their closest words. Only the rejection risks read them
+# (app/rejection.py), so this prompt is used only when that block is switched
+# on. With the switch off the model is sent exactly what it was sent before.
+_MISSING_RULE = """For a "no", say in "missing" what would turn it into a yes, in at most 14 words. Do not put
+any number in "missing"."""
+_OUTPUT_FIELDS = '"quote":"<exact words, empty for no>","missing":"<empty for yes>"'
+
+SYSTEM_MARKED = SYSTEM.replace(_MISSING_RULE, _MISSING_RULE + """
+
+For a "no", also fill in two more fields:
+- "partly": true when the founder's own words go some of the way to the bar and stop short
+  of it, for example a few customer conversations where the bar asks for more. false when
+  they said nothing that counts toward it, or made only a general claim.
+- "quote": the founder's words that come closest to the question, copied by the same rule
+  as above. Leave it empty when they said nothing about it.""").replace(
+    _OUTPUT_FIELDS, '"quote":"<exact words, or empty>","missing":"<empty for yes>","partly":true|false')
+
+# The marked reply carries a quote on most rows, so it is longer.
+MAX_TOKENS = 2600
+MAX_TOKENS_MARKED = 4200
+
+
+async def _ask(items: list[Item], founder: str, marked: bool = False) -> dict[str, dict]:
     """One group of questions. Returns {} on any failure; the caller marks those
     questions "not checked" rather than guessing."""
     prompt = f"""{founder}
@@ -400,7 +423,9 @@ CHECKLIST QUESTIONS:
 
 Answer every question above."""
     try:
-        data = await complete_json(prompt, system=SYSTEM, max_tokens=2600, temperature=0.0) or {}
+        data = await complete_json(
+            prompt, system=SYSTEM_MARKED if marked else SYSTEM,
+            max_tokens=MAX_TOKENS_MARKED if marked else MAX_TOKENS, temperature=0.0) or {}
     except Exception as e:
         log.warning("screening call failed: %s", e)
         return {}
@@ -417,11 +442,55 @@ Answer every question above."""
     return out
 
 
-async def build(profile: StartupProfile, transcript: list[Turn]) -> Screening:
+async def _answers(profile: StartupProfile, transcript: list[Turn],
+                   marked: bool = False) -> dict[str, dict]:
     founder = _founder_block(profile, transcript)
     groups = [[i for i in CHECKLIST if i.area in names] for names in GROUPS]
-    answers = await asyncio.gather(*(_ask(g, founder) for g in groups))
+    answers = await asyncio.gather(*(_ask(g, founder, marked) for g in groups))
     raw: dict[str, dict] = {}
     for a in answers:
         raw.update(a)
+    return raw
+
+
+async def build(profile: StartupProfile, transcript: list[Turn]) -> Screening:
+    raw = await _answers(profile, transcript)
     return score(raw, profile, transcript, checked=set(raw))
+
+
+# ---------------------------------------------------------------- marks
+
+def marks(raw: dict[str, dict], result: Screening, said: str) -> list[dict]:
+    """One mark per checklist item that was scored: yes, partly or no, with the
+    founder's words. This is what the rejection risks are picked from.
+
+    result: the scored checklist. Its yes and no are final and are not reopened.
+    said:   the founder's answers, as one string.
+
+    An item that was never asked or never checked gets no mark, so it can never
+    become a risk. "partly" is the model's call only when its quote is an exact
+    piece of what the founder said; without that it stays a no, the same way a
+    yes without proof does.
+    """
+    out: list[dict] = []
+    for item in result.items:
+        if item.answer == "yes":
+            out.append({"checklist_item": item.id, "mark": "yes", "quote": item.proof or None})
+            continue
+        if item.answer != "no":
+            continue
+        r = raw.get(item.id) if isinstance(raw.get(item.id), dict) else {}
+        quote = r.get("quote")
+        quote = quote if isinstance(quote, str) and quote.strip() and quote in said else None
+        model_said_no = str(r.get("answer", "")).strip().lower() == "no"
+        partly = model_said_no and quote is not None and r.get("partly") in (True, "true", "True")
+        out.append({"checklist_item": item.id, "mark": "partly" if partly else "no", "quote": quote})
+    return out
+
+
+async def build_marked(profile: StartupProfile,
+                       transcript: list[Turn]) -> tuple[Screening, list[dict]]:
+    """build(), plus the marks. Still two model calls, the same two."""
+    raw = await _answers(profile, transcript, marked=True)
+    result = score(raw, profile, transcript, checked=set(raw))
+    return result, marks(raw, result, transcript_text(transcript))
