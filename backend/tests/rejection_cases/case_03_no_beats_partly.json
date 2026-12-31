@@ -1,0 +1,20 @@
+{
+  "name": "no beats partly",
+  "what_it_checks": "A partly on a heavy item (5 x 0.5 = 2.5) ranks below a no on a lighter item (3) but above a no worth 2.",
+  "transcript": "Founder: I spoke to two friends about it. We have no pricing yet. Timing does not matter much.",
+  "marks": [
+    {"checklist_item": "t_problem_evidence", "mark": "partly", "quote": "I spoke to two friends about it"},
+    {"checklist_item": "t_customer", "mark": "yes", "quote": null},
+    {"checklist_item": "t_free_alternative", "mark": "yes", "quote": null},
+    {"checklist_item": "t_traction", "mark": "yes", "quote": null},
+    {"checklist_item": "t_business_model", "mark": "no", "quote": "We have no pricing yet"},
+    {"checklist_item": "t_team", "mark": "yes", "quote": null},
+    {"checklist_item": "t_why_now", "mark": "no", "quote": "Timing does not matter much"},
+    {"checklist_item": "t_market_size", "mark": "yes", "quote": null}
+  ],
+  "expected": [
+    {"rank": 1, "checklist_item": "t_business_model", "founder_quote": "We have no pricing yet"},
+    {"rank": 2, "checklist_item": "t_problem_evidence", "founder_quote": "I spoke to two friends about it"},
+    {"rank": 3, "checklist_item": "t_why_now", "founder_quote": "Timing does not matter much"}
+  ]
+}

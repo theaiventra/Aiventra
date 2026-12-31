@@ -1,0 +1,20 @@
+{
+  "name": "item missing from table",
+  "what_it_checks": "An item that is not in the table is ignored, even though it is marked no.",
+  "transcript": "Founder: nobody told me it is a problem. Now or later, it is the same. Our logo is not ready.",
+  "marks": [
+    {"checklist_item": "t_problem_evidence", "mark": "no", "quote": "nobody told me it is a problem"},
+    {"checklist_item": "t_customer", "mark": "yes", "quote": null},
+    {"checklist_item": "t_free_alternative", "mark": "yes", "quote": null},
+    {"checklist_item": "t_traction", "mark": "yes", "quote": null},
+    {"checklist_item": "t_business_model", "mark": "yes", "quote": null},
+    {"checklist_item": "t_team", "mark": "yes", "quote": null},
+    {"checklist_item": "t_why_now", "mark": "no", "quote": "Now or later, it is the same"},
+    {"checklist_item": "t_market_size", "mark": "yes", "quote": null},
+    {"checklist_item": "t_not_in_table", "mark": "no", "quote": "Our logo is not ready"}
+  ],
+  "expected": [
+    {"rank": 1, "checklist_item": "t_problem_evidence", "founder_quote": "nobody told me it is a problem"},
+    {"rank": 2, "checklist_item": "t_why_now", "founder_quote": "Now or later, it is the same"}
+  ]
+}
