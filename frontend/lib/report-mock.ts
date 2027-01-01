@@ -51,6 +51,7 @@ export const FULL_REPORT: FullReport = {
   scores: [
     {
       key: "problem", label: "Problem validation", score: 4.2, confidence: "high",
+      band: "3-4", toNextLevel: "Several people outside the founder's own circle described the problem unprompted.",
       reason: "Plausible but entirely unevidenced.",
       detail:
         "The problem statement was adopted verbatim from an example sentence inside a planning template rather than derived from observation. No founder interviews have been completed. The pain is real when it occurs — a failed investor meeting is costly and memorable — but nothing currently distinguishes a real problem from an assumed one.",
@@ -58,6 +59,7 @@ export const FULL_REPORT: FullReport = {
     },
     {
       key: "market", label: "Market", score: 6.0, confidence: "medium",
+      band: "5-6", toNextLevel: "A bottom-up estimate with the assumptions named and at least one checked.",
       reason: "Real and growing, but the reachable segment cannot pay.",
       detail:
         "Founder tooling and AI advisory are both expanding quickly. The difficulty is that pre-seed founders are pre-revenue by definition. Budget sits with accelerators and universities, which points at a B2B2C motion rather than direct subscription.",
@@ -65,6 +67,7 @@ export const FULL_REPORT: FullReport = {
     },
     {
       key: "competition", label: "Competition", score: 3.8, confidence: "high",
+      band: "3-4", toNextLevel: "Names direct competitors and at least one free or manual alternative.",
       reason: "The strongest competitor is free and already installed.",
       detail:
         "ChatGPT and Claude will both conduct a mock investor interview and produce a written critique on request. The only identified gap is persistent questioning that refuses vague answers — and that gap has never been measured. Accelerators also provide this as core programming, and they own the customer relationship.",
@@ -72,6 +75,7 @@ export const FULL_REPORT: FullReport = {
     },
     {
       key: "model", label: "Business model", score: 4.5, confidence: "high",
+      band: "3-4", toNextLevel: "Clear who pays and how often, with the reasoning behind that choice.",
       reason: "Pricing shape does not match usage shape.",
       detail:
         "Subscription revenue assumes recurring need. Fundraising preparation spikes during a raise and disappears afterwards, so churn is designed into the product's own usage pattern. Long multi-turn sessions with per-answer evaluation are also among the more expensive AI workloads to serve.",
@@ -79,6 +83,7 @@ export const FULL_REPORT: FullReport = {
     },
     {
       key: "gtm", label: "Go-to-market", score: 5.0, confidence: "medium",
+      band: "5-6", toNextLevel: "That channel has been tried at small scale and produced a response.",
       reason: "Strong first fifty users, nothing beyond that.",
       detail:
         "Campus access through V-NEST, E-Cell and hackathon teams is a genuine and under-exploited advantage — most people building this cannot get thirty founder conversations in a fortnight. Past campus there is no content, community or partnership motion defined.",
@@ -86,6 +91,7 @@ export const FULL_REPORT: FullReport = {
     },
     {
       key: "product", label: "Product", score: 7.5, confidence: "high",
+      band: "7-8", toNextLevel: "Working, used regularly, and improving from how people actually use it.",
       reason: "Well specified and already partly built.",
       detail:
         "The architecture separates model judgement from control flow, which prevents the interviewer drifting into agreeableness — the failure mode that would make it indistinguishable from a chatbot. The state machine is pure and tested. Execution is not the constraint here.",
@@ -93,6 +99,7 @@ export const FULL_REPORT: FullReport = {
     },
     {
       key: "team", label: "Team", score: 6.5, confidence: "high",
+      band: "5-6", toNextLevel: "The team covers the skills this specific business most needs.",
       reason: "Strong technically, thin on numbers.",
       detail:
         "A first-year student who has independently shipped and operated a production AI product is a genuine outlier. Against that: solo, on a plan originally written for two people, alongside a full course load. Scope discipline matters more than speed.",
@@ -100,6 +107,7 @@ export const FULL_REPORT: FullReport = {
     },
     {
       key: "readiness", label: "Investment readiness", score: 4.8, confidence: "high",
+      band: "3-4", toNextLevel: "Most areas have an answer; the key claims are still assumptions.",
       reason: "Not fundable today. The gap is evidence, not engineering.",
       detail:
         "Many investors will challenge a product with no external customer validation and an untested competitive claim. The good news is the distance to a fundable position is short: five sessions and an honest comparison would move this several points.",
@@ -521,8 +529,20 @@ export const FULL_REPORT: FullReport = {
     { id: "c12", group: "Before more building", label: "Decide archetypes vs named investors in writing" },
   ],
 
+  // Written before the live research existed, so these say so instead of showing blanks.
+  marketResearch: {
+    researched: false, founderEstimate: "", verdict: "no_estimate", gap: "", whatToCount: "",
+    summary: "This sample was written before market research was part of the report. A new report compares your own estimate with published figures here, each with its source.",
+    findings: [], notFound: [], sources: [],
+  },
+  live: {
+    researched: false, searchedAt: "", heat: "unknown",
+    summary: "This sample was written before live research was part of the report. A new report lists recent funding, acquisitions and closures here, with dates and sources.",
+    signals: [], whatThisMeans: "", nothingFoundOn: [], sources: [],
+  },
+
   // Example rejection risks, worded exactly as backend/app/rejection_risk_table.json
-  // has them (version 1). No page shows these yet. The quotes are null because
+  // has them (version 1). The quotes are null because
   // this sample has no interview transcript to quote from.
   rejection_table_version: 1,
   rejection_risks: [
