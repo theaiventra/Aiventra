@@ -1,0 +1,505 @@
+{
+  "screening": {
+    "version": "v1",
+    "available": true,
+    "score": 3.2,
+    "earned": 19,
+    "possible": 59,
+    "totalPossible": 59,
+    "yes": 13,
+    "no": 22,
+    "notAsked": 0,
+    "notChecked": 0,
+    "areas": [
+      {
+        "area": "Need",
+        "earned": 4,
+        "possible": 9
+      },
+      {
+        "area": "Traction",
+        "earned": 0,
+        "possible": 12
+      },
+      {
+        "area": "Solution",
+        "earned": 4,
+        "possible": 8
+      },
+      {
+        "area": "Market",
+        "earned": 3,
+        "possible": 5
+      },
+      {
+        "area": "Business",
+        "earned": 0,
+        "possible": 7
+      },
+      {
+        "area": "Team",
+        "earned": 5,
+        "possible": 12
+      },
+      {
+        "area": "Readiness",
+        "earned": 2,
+        "possible": 4
+      },
+      {
+        "area": "Impact",
+        "earned": 1,
+        "possible": 2
+      }
+    ],
+    "items": [
+      {
+        "id": "N1",
+        "area": "Need",
+        "question": "Does the founder name one specific type of customer who has this problem?",
+        "countsAsYes": "Names a group narrow enough to go and find. “Everyone” or “all businesses” is a no.",
+        "basedOn": "Startup India Seed Fund (need); E-Cell IIT Madras (problem and solution)",
+        "weight": 2,
+        "answer": "yes",
+        "points": 2,
+        "proof": "Pre-seed founders in India who are preparing for their first investor or incubator meeting",
+        "note": ""
+      },
+      {
+        "id": "N2",
+        "area": "Need",
+        "question": "Has the founder talked to at least 10 possible customers about the problem?",
+        "countsAsYes": "Gives a count of 10 or more and describes at least one real conversation.",
+        "basedOn": "CB Insights (no market need); NSRCEL (proof of work)",
+        "weight": 3,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "A count of customer conversations, and one described in detail."
+      },
+      {
+        "id": "N3",
+        "area": "Need",
+        "question": "Does the founder say what customers do today to handle the problem?",
+        "countsAsYes": "Names a workaround, tool or competitor that customers use now.",
+        "basedOn": "Startup India Seed Fund (market gap); E-Cell IIT Madras (competition)",
+        "weight": 2,
+        "answer": "yes",
+        "points": 2,
+        "proof": "Most founders open ChatGPT or Claude and ask it to play an investor.",
+        "note": ""
+      },
+      {
+        "id": "N4",
+        "area": "Need",
+        "question": "Is there proof the problem costs customers money or time?",
+        "countsAsYes": "States what customers spend on it today (money, hours or staff), from a customer's words or a named source.",
+        "basedOn": "Startup India Seed Fund (real-world problem); CB Insights (no market need)",
+        "weight": 2,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "What founders spend on preparation today, in their words or from a named source."
+      },
+      {
+        "id": "T1",
+        "area": "Traction",
+        "question": "Is there a working product or prototype that someone outside the team has used?",
+        "countsAsYes": "Describes real use by a person who is not on the team. A design or a deck alone is a no.",
+        "basedOn": "IIT Madras Incubation Cell (early proof of concept); NSRCEL (proof of work); Y Combinator (speed to launch)",
+        "weight": 3,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "Real use by someone who is not on the team."
+      },
+      {
+        "id": "T2",
+        "area": "Traction",
+        "question": "Has any customer paid, or signed a pilot or letter of intent?",
+        "countsAsYes": "Names at least one payment, signed pilot or written intent.",
+        "basedOn": "NSRCEL (paying customers first); IIT Madras Incubation Cell (pilots and early revenue); E-Cell IIT Madras (traction)",
+        "weight": 3,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "One payment, signed pilot or written intent."
+      },
+      {
+        "id": "T3",
+        "area": "Traction",
+        "question": "Has any user come back and used it again?",
+        "countsAsYes": "Gives at least one example of repeat use or a renewal.",
+        "basedOn": "CB Insights (poor product-market fit); E-Cell IIT Madras (momentum and traction)",
+        "weight": 3,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "One example of a user coming back."
+      },
+      {
+        "id": "T4",
+        "area": "Traction",
+        "question": "Can the founder give their main numbers and say where each comes from?",
+        "countsAsYes": "States users, revenue or growth and how each was measured. A number with no source is a no.",
+        "basedOn": "Shark Tank India (Vineeta Singh on founders' numbers); E-Cell IIT Madras (business model and finance)",
+        "weight": 2,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "Users, revenue or growth, with how each was measured."
+      },
+      {
+        "id": "T5",
+        "area": "Traction",
+        "question": "Has the team worked on this for 3 months or more with something to show?",
+        "countsAsYes": "Gives a start date at least 3 months back and work done since.",
+        "basedOn": "NSRCEL (a venture tested over time, not a recent idea)",
+        "weight": 1,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "A start date at least three months back, and the work done since."
+      },
+      {
+        "id": "S1",
+        "area": "Solution",
+        "question": "Can the founder say what the product does in one or two plain sentences?",
+        "countsAsYes": "A stranger could repeat it back. No buzzwords are needed to understand it.",
+        "basedOn": "Y Combinator (clear, plain applications)",
+        "weight": 1,
+        "answer": "yes",
+        "points": 1,
+        "proof": "An AI startup consultant that interviews founders, refuses vague answers, and produces an investor-readiness report grounded in what they actually said.",
+        "note": ""
+      },
+      {
+        "id": "S2",
+        "area": "Solution",
+        "question": "Does the founder say exactly how it differs from what already exists?",
+        "countsAsYes": "Names a specific difference against a named alternative. “Better” or “AI-powered” alone is a no.",
+        "basedOn": "Startup India Seed Fund (novelty); NSRCEL (unique value)",
+        "weight": 2,
+        "answer": "yes",
+        "points": 2,
+        "proof": "It keeps asking until the answer is specific, where ChatGPT accepts a vague answer and moves on.",
+        "note": ""
+      },
+      {
+        "id": "S3",
+        "area": "Solution",
+        "question": "Is there something hard to copy?",
+        "countsAsYes": "Own technology, a filed patent, data others cannot get, or an exclusive partner.",
+        "basedOn": "Startup India Seed Fund (IP); NIT Rourkela and STPI (IP potential); IIT Madras Incubation Cell (deep tech)",
+        "weight": 2,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "Own technology, data others cannot get, or an exclusive partner, existing today."
+      },
+      {
+        "id": "S4",
+        "area": "Solution",
+        "question": "Is the main technical claim already shown to work?",
+        "countsAsYes": "A test, demo or result exists today. A plan to prove it later is a no.",
+        "basedOn": "Startup India Seed Fund (feasibility of technical claims); IITM Bioincubator (technical merit)",
+        "weight": 2,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "A test or result showing it questions better than a general assistant."
+      },
+      {
+        "id": "S5",
+        "area": "Solution",
+        "question": "Is there a roadmap with next steps and dates?",
+        "countsAsYes": "Lists at least two next milestones with target dates.",
+        "basedOn": "Startup India Seed Fund (roadmap for product development)",
+        "weight": 1,
+        "answer": "yes",
+        "points": 1,
+        "proof": "First I will run the ChatGPT comparison this week, then five founder sessions in the next two weeks.",
+        "note": ""
+      },
+      {
+        "id": "M1",
+        "area": "Market",
+        "question": "Does the founder name at least two real competitors or substitutes?",
+        "countsAsYes": "Names two by name. “No competition” is a no.",
+        "basedOn": "E-Cell IIT Madras (competition); CB Insights (outcompeted)",
+        "weight": 2,
+        "answer": "yes",
+        "points": 2,
+        "proof": "Most founders open ChatGPT or Claude and ask it to play an investor.",
+        "note": ""
+      },
+      {
+        "id": "M2",
+        "area": "Market",
+        "question": "Does the founder give a market size with a source or a calculation?",
+        "countsAsYes": "Gives a figure plus where it came from or how it was worked out.",
+        "basedOn": "Startup India Seed Fund (market size); E-Cell IIT Madras (market opportunity)",
+        "weight": 1,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "A market figure with its source or calculation."
+      },
+      {
+        "id": "M3",
+        "area": "Market",
+        "question": "Does the founder explain why now is the right time?",
+        "countsAsYes": "Points to a recent change in technology, rules, cost or customer habits.",
+        "basedOn": "NIT Rourkela (timeliness); CB Insights (bad timing)",
+        "weight": 1,
+        "answer": "yes",
+        "points": 1,
+        "proof": "Language models became good enough to judge an answer in the last two years, and the cost per call keeps falling.",
+        "note": ""
+      },
+      {
+        "id": "M4",
+        "area": "Market",
+        "question": "Does the founder explain how the business grows beyond its first customers?",
+        "countsAsYes": "Describes the next customer group, city or channel and how they will reach it.",
+        "basedOn": "SINE IIT Bombay and STPI (scalability)",
+        "weight": 1,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "The next customer group or channel, and how to reach it."
+      },
+      {
+        "id": "B1",
+        "area": "Business",
+        "question": "Does the founder say who pays and how much?",
+        "countsAsYes": "Names the payer and a price or price range.",
+        "basedOn": "E-Cell IIT Madras (business model); VIT-TBI (commercial viability)",
+        "weight": 2,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "A price or price range for the named payer."
+      },
+      {
+        "id": "B2",
+        "area": "Business",
+        "question": "Does the founder know what it costs to serve one customer?",
+        "countsAsYes": "States the cost per customer and whether the price covers it.",
+        "basedOn": "CB Insights (unsustainable unit economics)",
+        "weight": 2,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "The cost of serving one customer, and whether the price covers it."
+      },
+      {
+        "id": "B3",
+        "area": "Business",
+        "question": "Does the founder know how many months of money are left?",
+        "countsAsYes": "States months of runway, or monthly spend and cash in hand.",
+        "basedOn": "CB Insights (ran out of cash); IIT Madras Incubation Cell; IITM Bioincubator (initial fund)",
+        "weight": 2,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "Months of runway, or monthly spend and cash in hand."
+      },
+      {
+        "id": "B4",
+        "area": "Business",
+        "question": "Is there a clear plan for how new funding would be spent?",
+        "countsAsYes": "Lists the main uses of the money and rough amounts.",
+        "basedOn": "Startup India Seed Fund (fund utilisation plan)",
+        "weight": 1,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "The main uses of new funding, with rough amounts."
+      },
+      {
+        "id": "F1",
+        "area": "Team",
+        "question": "Is there more than one founder?",
+        "countsAsYes": "Two or more people with founder roles.",
+        "basedOn": "Y Combinator (solo founders have a harder time)",
+        "weight": 1,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "A second person with a founder role."
+      },
+      {
+        "id": "F2",
+        "area": "Team",
+        "question": "Do the founders have clearly different roles?",
+        "countsAsYes": "Each founder's job is named and they do not fully overlap, for example one builds and one sells.",
+        "basedOn": "NSRCEL (role differentiation); IIT Madras Incubation Cell (technical plus business skills)",
+        "weight": 2,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "Founder roles that are named and do not fully overlap."
+      },
+      {
+        "id": "F3",
+        "area": "Team",
+        "question": "Can the team build the core product itself?",
+        "countsAsYes": "Someone on the founding team builds it. A fully outsourced core is a no.",
+        "basedOn": "Y Combinator (ability to build on the founding team); Startup India Seed Fund (technical expertise)",
+        "weight": 2,
+        "answer": "yes",
+        "points": 2,
+        "proof": "I wrote all of the code myself.",
+        "note": ""
+      },
+      {
+        "id": "F4",
+        "area": "Team",
+        "question": "Has at least one founder worked or studied in this industry?",
+        "countsAsYes": "Names a job, project or course of study in the same field.",
+        "basedOn": "Azoulay et al. (industry experience linked to success); Gompers et al. (investors prize industry experience)",
+        "weight": 2,
+        "answer": "yes",
+        "points": 2,
+        "proof": "I am a first-year computer science student specialising in AI and machine learning.",
+        "note": ""
+      },
+      {
+        "id": "F5",
+        "area": "Team",
+        "question": "Is at least one founder working on this full time?",
+        "countsAsYes": "States who is full time.",
+        "basedOn": "VIT-TBI (full-time commitment); IIT Madras Incubation Cell (founder commitment)",
+        "weight": 2,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "One founder working on this full time."
+      },
+      {
+        "id": "F6",
+        "area": "Team",
+        "question": "Have the founders agreed the ownership split in writing?",
+        "countsAsYes": "A signed founders' agreement or a written split exists.",
+        "basedOn": "NSRCEL (equity split); NIT Hamirpur (founders' agreement)",
+        "weight": 1,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "A written ownership split, once there is a second founder."
+      },
+      {
+        "id": "F7",
+        "area": "Team",
+        "question": "Has a founder finished and launched something before?",
+        "countsAsYes": "Names a past product, project or business that reached real users.",
+        "basedOn": "Y Combinator (what founders have already done); Gompers et al. (ability)",
+        "weight": 1,
+        "answer": "yes",
+        "points": 1,
+        "proof": "Before this I shipped and ran a production AI product on my own.",
+        "note": ""
+      },
+      {
+        "id": "F8",
+        "area": "Team",
+        "question": "Does the team have a mentor or advisor with relevant experience?",
+        "countsAsYes": "Names the person and what they have helped with.",
+        "basedOn": "NSRCEL (advisors and mentors); CB Insights (no network or advisors)",
+        "weight": 1,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "A named mentor and what they have helped with."
+      },
+      {
+        "id": "R1",
+        "area": "Readiness",
+        "question": "Has the founder changed something because of customer or mentor feedback?",
+        "countsAsYes": "Gives one concrete example of the feedback and what changed.",
+        "basedOn": "NSRCEL (keen to learn and adapt); IIT Madras Incubation Cell (takes inputs from the ecosystem)",
+        "weight": 2,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "One example of feedback and what changed because of it."
+      },
+      {
+        "id": "R2",
+        "area": "Readiness",
+        "question": "Can the founder name the biggest risk to the startup?",
+        "countsAsYes": "Names one specific risk and what they are doing about it.",
+        "basedOn": "STPI (risk analysis); IIT Madras Incubation Cell (understands how hard it will be)",
+        "weight": 1,
+        "answer": "yes",
+        "points": 1,
+        "proof": "The biggest risk is that founders cannot tell this apart from ChatGPT, and the comparison is how I test it.",
+        "note": ""
+      },
+      {
+        "id": "R3",
+        "area": "Readiness",
+        "question": "Does the founder say what they want from the incubator?",
+        "countsAsYes": "Names specific help: a lab, a kind of mentor, customers or funding.",
+        "basedOn": "NSRCEL (clear on what they want); IIT Madras Incubation Cell (whether the ecosystem can add value)",
+        "weight": 1,
+        "answer": "yes",
+        "points": 1,
+        "proof": "From an incubator I would want introductions to founders and a mentor who has sold to accelerators.",
+        "note": ""
+      },
+      {
+        "id": "I1",
+        "area": "Impact",
+        "question": "Does the startup address a problem that matters to society, the economy or the country?",
+        "countsAsYes": "Says who benefits beyond the paying customer, and how.",
+        "basedOn": "Startup India Seed Fund (potential impact); SINE IIT Bombay",
+        "weight": 1,
+        "answer": "yes",
+        "points": 1,
+        "proof": "Student founders outside the big cities get the kind of preparation that today only accelerator cohorts get.",
+        "note": ""
+      },
+      {
+        "id": "I2",
+        "area": "Impact",
+        "question": "Is the company registered, or will it be within 3 months?",
+        "countsAsYes": "Registered already, or gives a date within 3 months.",
+        "basedOn": "NIT Hamirpur incubation policy",
+        "weight": 1,
+        "answer": "no",
+        "points": 0,
+        "proof": "",
+        "note": "Registration, or a date for it within three months."
+      }
+    ]
+  },
+  "rejection_table_version": 1,
+  "rejection_risks": [
+    {
+      "rank": 1,
+      "checklist_item": "N2",
+      "risk": "No customer conversations show that this problem is real.",
+      "founder_quote": "I have not spoken to any founders yet.",
+      "panel_question": "Who have you spoken to about this problem?",
+      "first_fix": "Talk to ten possible customers and record what they say."
+    },
+    {
+      "rank": 2,
+      "checklist_item": "N4",
+      "risk": "There is no evidence that this problem costs customers time or money.",
+      "founder_quote": null,
+      "panel_question": "What does the problem cost a customer today, and how do you know?",
+      "first_fix": "Ask customers what time or money they spend on the problem."
+    },
+    {
+      "rank": 3,
+      "checklist_item": "T1",
+      "risk": "No one outside the team has used a working version.",
+      "founder_quote": "So far only I have used it.",
+      "panel_question": "Who has used the product or prototype without help from your team?",
+      "first_fix": "Let three possible customers try a working version and note what happens."
+    }
+  ]
+}
