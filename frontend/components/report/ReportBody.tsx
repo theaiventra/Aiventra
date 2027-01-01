@@ -12,7 +12,7 @@ import {
   Checklist, Competition, Decisions, Edge, Executive, ExportBar, Gtm, Investor, Live,
   Market,
   MarketResearch, Model,
-  Problem, Questions, Risks, Roadmap, Scores, SwotGrid,
+  Problem, Questions, RejectionRisks, Risks, Roadmap, Scores, SwotGrid,
 } from "@/components/report/sections";
 import { Button, Chip, Divider, Label, TONE, cn, toneForScore } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -27,7 +27,7 @@ import type { FullReport } from "@/lib/report-types";
  * mode "investor": the same analysis, minus the founder's own to-do tools.
  */
 const ALL_NAV: [string, string][] = [
-  ["decisions", "What to do now"], ["summary", "Summary"], ["scores", "Scores"], ["screening", "Checklist"], ["problem", "The problem"], ["market", "Market"],
+  ["decisions", "What to do now"], ["summary", "Summary"], ["scores", "Scores"], ["screening", "Checklist"], ["rejection", "Rejection risks"], ["problem", "The problem"], ["market", "Market"],
   ["competition", "Competition"], ["live", "This space now"], ["edge", "Where you can win"], ["model", "Making money"], ["gtm", "Reaching customers"], ["risks", "Risks"],
   ["swot", "SWOT"], ["investor", "Investor view"], ["questions", "Questions"],
   ["roadmap", "Roadmap"], ["actions", "Actions"],
@@ -72,8 +72,11 @@ export function ReportBody({
   const founder = mode === "founder";
   // Reports saved before the screening checklist existed do not have one.
   const screening = report.screening?.available ? report.screening : null;
+  // For the founder only. Empty on older reports and while the backend switch is off.
+  const rejectionRisks = founder ? report.rejection_risks ?? [] : [];
   const NAV = ALL_NAV.filter(([id]) =>
-    (founder || id !== "actions") && (screening || id !== "screening"));
+    (founder || id !== "actions") && (screening || id !== "screening") &&
+    (rejectionRisks.length > 0 || id !== "rejection"));
   // Sections are numbered in the order they render, so a section that is left
   // out never leaves a gap in the numbering.
   let shown = 0;
@@ -93,7 +96,7 @@ export function ReportBody({
     NAV.forEach(([id]) => { const el = document.getElementById(id); if (el) obs.observe(el); });
     return () => obs.disconnect();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, Boolean(screening)]);
+  }, [mode, Boolean(screening), rejectionRisks.length > 0]);
 
   async function downloadPdf() {
     if (isSample) { window.print(); return; }
@@ -207,6 +210,13 @@ export function ReportBody({
             <Section id="screening" number={num()} title="Screening checklist"
               subtitle={`${screening.items.length} yes or no questions, each answered from ${founder ? "your" : "the founder's"} own words. Open any question to see the proof.`}>
               <Screening data={screening} mode={mode} />
+            </Section>
+            )}
+
+            {rejectionRisks.length > 0 && (
+            <Section id="rejection" number={num()} title="Why a panel might say no"
+              subtitle="The gaps a selection panel is most likely to raise, biggest first. Investors never see this section.">
+              <RejectionRisks items={rejectionRisks} />
             </Section>
             )}
 

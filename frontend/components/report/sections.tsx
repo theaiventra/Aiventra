@@ -8,7 +8,7 @@ import type {
   InvestorPerspective, InvestorQuestion, LiveIntelligence, MarketCard,
   MarketIntelligence,
   ProblemValidation, Risk,
-  RoadmapItem, Source, Swot,
+  RejectionRisk, RoadmapItem, Source, Swot,
 } from "@/lib/report-types";
 import { Button, ConfidenceMeter, Index, Label, Progress, TONE, cn, toneForScore } from "@/components/ui";
 import { CountUp, Stagger, StaggerItem } from "@/components/motion";
@@ -1120,6 +1120,37 @@ export function Questions({ items }: { items: InvestorQuestion[] }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/* ---------- rejection risks ---------- */
+/** Founder only. The wording comes from the backend's risk table, unchanged. */
+export function RejectionRisks({ items }: { items: RejectionRisk[] }) {
+  return (
+    <ol className="divide-y divide-ink-200 dark:divide-ink-800">
+      {items.map((r) => (
+        <li key={r.rank} className="flex items-baseline gap-4 py-5 first:pt-0">
+          <Index n={r.rank} className="w-5 shrink-0" />
+          <div className="measure space-y-4">
+            <p className="text-sm font-medium text-ink-900 dark:text-ink-100">{r.risk}</p>
+            {r.founder_quote && (
+              <blockquote className="text-sm italic text-ink-600 dark:text-ink-400">
+                &ldquo;{r.founder_quote}&rdquo;
+                <cite className="mt-1.5 block not-italic label">your words, verbatim</cite>
+              </blockquote>
+            )}
+            <div>
+              <Label>What the panel may ask</Label>
+              <p className="mt-1 text-sm leading-relaxed text-ink-600 dark:text-ink-300">&ldquo;{r.panel_question}&rdquo;</p>
+            </div>
+            <div>
+              <Label>Fix this first</Label>
+              <p className="mt-1 text-sm leading-relaxed text-ink-600 dark:text-ink-300">{r.first_fix}</p>
+            </div>
+          </div>
+        </li>
+      ))}
+    </ol>
   );
 }
 
