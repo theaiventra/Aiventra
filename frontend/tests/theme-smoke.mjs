@@ -20,9 +20,13 @@ try {
   await page.getByText("5.3", { exact: true }).first().waitFor();
   await checkTheme(page, "light");
   const rejection = page.locator("#rejection");
-  await rejection.getByText("No customer has paid or committed to a pilot.", { exact: true }).waitFor();
+  await rejection.getByText("No one outside the team has used a working version.", { exact: true }).waitFor();
+  await rejection.getByText("I have not spoken to any founders yet.").waitFor();
   assert.equal(await rejection.locator("li").count(), 3);
   assert.equal(await page.locator('nav a[href="#rejection"]').count(), 1);
+  // The sample carries the screening checklist too, as a generated report does.
+  await page.locator("#screening").getByText("Has the founder talked to at least 10 possible customers about the problem?").first().waitFor();
+  assert.equal(await page.locator('nav a[href="#screening"]').count(), 1);
   const score = page.locator('svg[role="group"] g[role="button"] text').nth(1);
   await score.waitFor();
   const light = await score.evaluate(el => getComputedStyle(el).fill);
