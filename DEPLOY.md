@@ -170,7 +170,7 @@ Deploy.
 Render → **Environment** → edit:
 
 ```
-ALLOWED_ORIGINS = https://aiventra.vercel.app,http://localhost:3000
+ALLOWED_ORIGINS = https://aiventra-peach.vercel.app,http://localhost:3000
 ```
 
 Use your real Vercel domain. Keep localhost so you can still develop against production. Save;
